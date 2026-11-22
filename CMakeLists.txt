@@ -35,6 +35,16 @@ set(USER_SOURCES
     src/user/PasswordHasher.cpp
 )
 
+find_package(SQLite3 REQUIRED)
+
+set(DB_SOURCES
+    src/db/Database.cpp
+    src/db/Statement.cpp
+    src/db/TableUser.cpp
+    src/db/TableRental.cpp
+    src/db/AuthService.cpp
+)
+
 add_executable(GoTo 
     src/main.cpp 
     src/box.cpp
@@ -51,6 +61,7 @@ add_executable(GoTo
     src/display.cpp
     src/profile.cpp
     ${USER_SOURCES}
+    ${DB_SOURCES}
 )
 
 target_include_directories(GoTo PRIVATE
@@ -66,7 +77,8 @@ endif()
 target_link_libraries(GoTo PRIVATE 
     SFML::Graphics 
     SFML::Window 
-    SFML::System 
+    SFML::System
+    SQLite::SQLite3
 )
 
 add_executable(test_user
@@ -76,3 +88,11 @@ add_executable(test_user
 target_include_directories(test_user PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+add_executable(test_db
+    test/test_db.cpp
+    ${USER_SOURCES}
+    ${DB_SOURCES}
+)
+target_include_directories(test_db PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(test_db PRIVATE SQLite::SQLite3)
