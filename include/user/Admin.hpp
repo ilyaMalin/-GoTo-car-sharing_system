@@ -12,4 +12,5 @@ public:
     bool canManageVehicles() const override { return true; }
     bool canManageUsers() const override { return true; }
     std::string describe() const override;
+    std::string kind() const override { return "admin"; }
 };

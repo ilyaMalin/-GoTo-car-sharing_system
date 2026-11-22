@@ -12,6 +12,7 @@ public:
     bool canManageUsers() const override { return false; }
     double rentalDiscount() const override { return 0.0; }
     std::string describe() const override { return "Guest"; }
+    std::string kind() const override { return "guest"; }
 
 private:
     std::string login_ = "guest";

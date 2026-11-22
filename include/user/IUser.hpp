@@ -15,4 +15,5 @@ public:
     virtual bool canManageUsers() const = 0;
     virtual double rentalDiscount() const = 0;
     virtual std::string describe() const = 0;
+    virtual std::string kind() const = 0;
 };

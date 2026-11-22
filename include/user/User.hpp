@@ -9,7 +9,6 @@
 
 class User : public IUser {
 public:
-    
     static bool create(const std::string& login, const std::string& plainPassword,
                        User& out);
 
@@ -25,6 +24,7 @@ public:
     bool canManageUsers() const override { return false; }
     double rentalDiscount() const override { return 0.0; }
     std::string describe() const override;
+    std::string kind() const override { return "user"; }
 
     void setId(int id) { id_ = id; }
     const std::string& passwordHash() const { return passwordHash_; }
@@ -38,6 +38,7 @@ public:
     ActiveHistory& history() { return history_; }
     const ActiveHistory& history() const { return history_; }
     UserSettings& settings() { return settings_; }
+    const UserSettings& settings() const { return settings_; }
 
     bool changePassword(const std::string& oldPlain, const std::string& newPlain);
 
