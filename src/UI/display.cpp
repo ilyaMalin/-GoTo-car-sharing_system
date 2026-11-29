@@ -58,6 +58,7 @@ void display::addButton(const sf::Font &font, const std::string &text, unsigned 
 {
     this->_buttons.emplace_back(size);
     this->_buttons.back().setPosition(position);
+    this->_buttons.back().setOutlineThickness(0.f);
     this->_buttons.back().setFillColor(this->_buttonColor);
 
     this->_buttonTexts.emplace_back(font, text, characterSize);

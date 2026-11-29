@@ -2,6 +2,7 @@
 
 #define CARET_HPP
 #include <SFML/Graphics/RectangleShape.hpp>
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Clock.hpp>
 
@@ -20,6 +21,7 @@ private:
 
 public:
     caret(const sf::Vector2f &, const sf::Vector2f &);
+    void setColor(sf::Color);
     void setVisible(bool);
     void setPosition(const float &);
     void draw(sf::RenderWindow &) const;

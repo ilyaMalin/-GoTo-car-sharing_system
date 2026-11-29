@@ -3,6 +3,7 @@ project(GoTo)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
@@ -12,7 +13,7 @@ if(NOT SFML_FOUND)
     FetchContent_Declare(
         SFML
         GIT_REPOSITORY https://github.com/SFML/SFML
-        GIT_TAG        3.1.0
+        GIT_TAG 3.1.0
     )
 
     set(SFML_BUILD_EXAMPLES OFF CACHE INTERNAL "")
@@ -24,33 +25,28 @@ endif()
 
 find_package(SQLite3 REQUIRED)
 
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
+
+file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h"
+)
+
 add_executable(GoTo
-    src/main.cpp
-src/database.cpp
-    src/box.cpp
-    src/loadFont.cpp
-    src/inputBox.cpp
-    src/outBox.cpp
-    src/textBox.cpp
-    src/caret.cpp
-    src/formScreen.cpp
-    src/signUp.cpp
-    src/signIn.cpp
-    src/referenceSwitch.cpp
-    src/updateView.cpp
-    src/display.cpp
-    src/profile.cpp
+    ${SOURCES}
+    ${HEADERS}
 )
 
 target_include_directories(GoTo PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/UI
 )
 
-if(WIN32)
-    set_target_properties(GoTo PROPERTIES
-        WIN32_EXECUTABLE OFF
-    )
-endif()
+set_target_properties(GoTo PROPERTIES
+    WIN32_EXECUTABLE OFF
+)
 
 target_link_libraries(GoTo PRIVATE
     SFML::Graphics

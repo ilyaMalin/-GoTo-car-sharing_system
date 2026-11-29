@@ -13,8 +13,8 @@ private:
     sf::Text _text;
 
 public:
-    textBox(const sf::Font &font, sf::String string, float size, sf::Vector2f position);
-    void draw(sf::RenderWindow &window) const;
+    textBox(const sf::Font &, sf::String, float, sf::Vector2f);
+    void draw(sf::RenderWindow &) const;
 };
 
 #endif

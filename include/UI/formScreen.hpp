@@ -3,6 +3,8 @@
 
 #include "display.hpp"
 #include "stateWin.hpp"
+#include <SFML/Graphics/RectangleShape.hpp>
+#include <SFML/Graphics/Text.hpp>
 #include <vector>
 #include <memory>
 #include <string>
@@ -11,7 +13,11 @@
 class formScreen : public display
 {
 protected:
-    textBox _title;
+    sf::RectangleShape _screenBackground;
+    roundedRectangle _background;
+    sf::Text _brand;
+    sf::Text _title;
+
     std::vector<std::unique_ptr<inputBox>> _inputFields;
     std::vector<textBox> _labels;
 

@@ -15,6 +15,11 @@ caret::caret(const sf::Vector2f &boxSize, const sf::Vector2f &position)
     this->_caret.setSize({WIDTHCARET, boxSize.y * CHARSCALEINTOBOX});
 }
 
+void caret::setColor(sf::Color color)
+{
+    this->_caret.setFillColor(color);
+}
+
 void caret::setVisible(bool visible)
 {
     this->_isVisible = visible;

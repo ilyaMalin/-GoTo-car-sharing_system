@@ -1,25 +1,38 @@
 #include "inputBox.hpp"
 
-inputBox::inputBox(sf::Vector2f boxSize, sf::Vector2f boxPositions, const sf::Font &font)
-    : box(boxSize, boxPositions, font), _caret(boxSize, boxPositions) {}
+inputBox::inputBox(sf::Vector2f boxSize, sf::Vector2f boxPositions, const sf::Font &font, sf::Color color)
+    : box(boxSize, boxPositions, font), _caret(boxSize, boxPositions)
+{
+    this->_caret.setColor(color);
+}
 
 void inputBox::setColor()
 {
     if (this->_isFocused)
     {
-        this->_box.setFillColor({171, 171, 171});
+        this->_box.setFillColor({245, 248, 255});
+        this->_box.setOutlineColor({30, 144, 255});
+        this->_box.setOutlineThickness(3.f);
         return;
     }
 
-    this->_box.setFillColor({210, 212, 211});
+    this->_box.setFillColor({255, 255, 255});
+    this->_box.setOutlineColor({170, 180, 195});
+    this->_box.setOutlineThickness(2.f);
 }
 
 void inputBox::setFocus(bool focus)
 {
     this->_isFocused = focus;
+    this->_caret.setVisible(focus);
 }
 
-const sf::FloatRect inputBox::getBoxBorder() const
+void inputBox::setColorCaret(sf::Color color)
+{
+    this->_caret.setColor(color);
+}
+
+sf::FloatRect inputBox::getBoxBorder() const
 {
     return this->_box.getGlobalBounds();
 }
@@ -80,7 +93,7 @@ void inputBox::inputCharacter(char32_t &codeCharacter)
     sf::Text futureText = this->_text;
     futureText.setString(futureTextString);
 
-    const auto &boxBorder = this->getBoxBorder();
+    const auto boxBorder = this->getBoxBorder();
     float maxAllowedWidth = boxBorder.size.x - 10.f;
 
     float futureTextWidth = futureText.getLocalBounds().size.x;
