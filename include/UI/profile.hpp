@@ -1,7 +1,8 @@
 #ifndef PROFILE_HPP
-#define PROFILE_HPP
 
+#define PROFILE_HPP
 #include "display.hpp"
+#include "User.hpp"
 #include "roundedRectangle.hpp"
 #include <SFML/Graphics/Text.hpp>
 #include <vector>
@@ -26,6 +27,7 @@ private:
 public:
     profile(referenceSwitch &, const sf::Font &);
 
+    void setUser(const User *);
     void draw(sf::RenderWindow &) const override;
     void update() override;
     void handleEvent(const sf::Event &, const sf::RenderWindow &) override;

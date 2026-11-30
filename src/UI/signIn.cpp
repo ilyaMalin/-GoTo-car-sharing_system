@@ -1,6 +1,6 @@
 #include "signIn.hpp"
+#include "db/AuthService.hpp"
 #include "referenceSwitch.hpp"
-#include "database.hpp"
 
 signIn::signIn(referenceSwitch &refSwitch, sf::Vector2f boxSize, sf::Vector2f boxPosition, const sf::Font &font)
     : formScreen(refSwitch, font, "Welcome back", {0.f, 255.f})
@@ -15,8 +15,19 @@ signIn::signIn(referenceSwitch &refSwitch, sf::Vector2f boxSize, sf::Vector2f bo
 
 void signIn::handleButtonAction(STATEWIN target)
 {
-    if (target == STATEWIN::PROFILE && !loginUser(getFieldText(0), getFieldText(1)))
-        return;
+    if (target == STATEWIN::PROFILE)
+    {
+        std::unique_ptr<User> loggedUser;
+        const AuthResult res = _referenceSwitch.auth().login(
+            getFieldText(0), getFieldText(1), loggedUser);
+        if (res != AuthResult::Ok || !loggedUser)
+        {
+            _referenceSwitch.notify(AuthService::message(res), NotifyType::Error);
+            return;
+        }
+
+        _referenceSwitch.setCurrentUser(std::move(loggedUser));
+    }
 
     display::handleButtonAction(target);
 }

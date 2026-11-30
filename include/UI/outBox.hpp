@@ -1,19 +1,73 @@
-#ifndef OUTBOX_HPP
-#define OUTBOX_HPP
+#pragma once
 
-#include "box.hpp"
+#include "roundedRectangle.hpp"
+#include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Graphics/Color.hpp>
+#include <SFML/Graphics/Font.hpp>
+#include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Graphics/Text.hpp>
+#include <SFML/System/Clock.hpp>
+#include <SFML/System/Vector2.hpp>
+#include <SFML/Window/Event.hpp>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
-class outBox : public box
+enum class NotifyType
 {
-private:
-    bool _isVisible = false;
-
-public:
-    outBox(sf::Vector2f, sf::Vector2f, const sf::Font &);
-    void draw(sf::RenderWindow &) const override;
-    void setOutText(const std::string &);
-    void setVisible(bool);
+    Error,
+    Success,
+    Info
 };
 
-#endif
+class outBox
+{
+private:
+    roundedRectangle _shadow;
+    roundedRectangle _card;
+    roundedRectangle _leftAccent;
+    sf::CircleShape _statusDot;
+
+    sf::Text _titleText;
+    sf::Text _messageText;
+    sf::Text _closeHint;
+
+    sf::Clock _clock;
+    sf::Clock _dismissClock;
+
+    sf::Vector2f _basePosition{};
+    sf::Vector2f _cardSize{};
+
+    float _duration = 3.5f;
+    float _fadeDuration = 0.45f;
+    float _entranceDuration = 0.18f;
+    float _dismissDuration = 0.16f;
+
+    std::uint8_t _alpha = 0;
+    std::uint8_t _dismissStartAlpha = 255;
+    bool _visible = false;
+    bool _dismissing = false;
+
+    sf::Color _baseCardColor{255, 255, 255, 255};
+    sf::Color _baseOutlineColor{226, 232, 240, 255};
+    sf::Color _baseAccentColor{220, 70, 82, 255};
+    sf::Color _baseTitleColor{30, 41, 59, 255};
+    sf::Color _baseMessageColor{71, 85, 105, 255};
+    sf::Color _baseHintColor{148, 163, 184, 255};
+
+    void applyAlpha(std::uint8_t);
+    void updateLayout(float);
+    static std::string wrapUtf8(const std::string &, std::size_t);
+
+public:
+    explicit outBox(const sf::Font &, sf::Vector2f = {800.f, 1200.f}, sf::Vector2f = {540.f, 118.f});
+
+    void show(const std::string &, NotifyType = NotifyType::Error, float = 3.5f, float = 0.45f);
+
+    void hide();
+    bool isVisible() const { return _visible; }
+
+    bool handleEvent(const sf::Event &, const sf::RenderWindow &);
+    void update();
+    void draw(sf::RenderWindow &) const;
+};

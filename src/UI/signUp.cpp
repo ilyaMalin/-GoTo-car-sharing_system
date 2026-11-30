@@ -1,6 +1,6 @@
 #include "signUp.hpp"
+#include "db/AuthService.hpp"
 #include "referenceSwitch.hpp"
-#include "database.hpp"
 
 signUp::signUp(referenceSwitch &referenceSwitch, sf::Vector2f boxSize, sf::Vector2f boxPosition, const sf::Font &font)
     : formScreen(referenceSwitch, font, "Create account", {0.f, 255.f})
@@ -16,9 +16,34 @@ signUp::signUp(referenceSwitch &referenceSwitch, sf::Vector2f boxSize, sf::Vecto
 
 void signUp::handleButtonAction(STATEWIN target)
 {
-    if (target == STATEWIN::PROFILE && !registerUser(getFieldText(0), getFieldText(1), getFieldText(2)))
+    if (target == STATEWIN::PROFILE)
     {
-        return;
+        const std::string &login = getFieldText(0);
+        const std::string &password = getFieldText(1);
+        const std::string &phone = getFieldText(2);
+
+        const AuthResult regRes = _referenceSwitch.auth().registerUser(login, password);
+        if (regRes != AuthResult::Ok)
+        {
+            _referenceSwitch.notify(AuthService::message(regRes), NotifyType::Error);
+            return;
+        }
+
+        std::unique_ptr<User> createdUser;
+        const AuthResult loginRes = _referenceSwitch.auth().login(login, password, createdUser);
+        if (loginRes != AuthResult::Ok || !createdUser)
+        {
+            _referenceSwitch.notify(AuthService::message(loginRes), NotifyType::Error);
+            return;
+        }
+
+        if (!phone.empty())
+        {
+            createdUser->profile().setPhone(phone);
+        }
+
+        _referenceSwitch.setCurrentUser(std::move(createdUser));
+        _referenceSwitch.notify("Аккаунт успешно создан!", NotifyType::Success, 2.5f);
     }
 
     display::handleButtonAction(target);
