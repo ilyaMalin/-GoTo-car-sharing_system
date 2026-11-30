@@ -43,6 +43,7 @@ target_include_directories(GoTo PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/include/UI
     ${CMAKE_CURRENT_SOURCE_DIR}/include/user
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/db
 )
 
 set_target_properties(GoTo PROPERTIES

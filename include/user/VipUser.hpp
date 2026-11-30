@@ -9,4 +9,5 @@ public:
 
     double rentalDiscount() const override { return 0.15; }
     std::string describe() const override;
+    std::string kind() const override { return "vip"; }
 };

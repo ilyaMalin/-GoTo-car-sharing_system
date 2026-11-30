@@ -10,4 +10,5 @@ public:
     bool canRent() const override { return false; }
     bool canManageUsers() const override { return true; }
     std::string describe() const override;
+    std::string kind() const override { return "support"; }
 };
