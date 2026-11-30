@@ -17,7 +17,8 @@ profile::profile(referenceSwitch &referenceSwitch, const sf::Font &font)
     addSection(font, "Settings", "Language: English\n"
                                  "Notifications: Enabled",
                {420.f, 570.f}, {300.f, 190.f});
-    addButton(font, "Log out", 22, {80.f, 805.f}, {640.f, 58.f}, STATEWIN::SIGNIN);
+    addButton(font, "Find a car", 22, {80.f, 805.f}, {640.f, 58.f}, STATEWIN::MAP);
+    addButton(font, "Log out", 22, {80.f, 878.f}, {640.f, 58.f}, STATEWIN::SIGNIN);
 }
 
 void profile::addSection(const sf::Font &font, const std::string &title, const std::string &content, sf::Vector2f position, sf::Vector2f size)

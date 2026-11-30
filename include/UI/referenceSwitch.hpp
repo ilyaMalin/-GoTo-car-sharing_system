@@ -11,6 +11,7 @@
 class signUp;
 class signIn;
 class profile;
+class mapScreen;
 
 class referenceSwitch
 {
@@ -20,6 +21,7 @@ private:
     std::unique_ptr<signUp> _signUp;
     std::unique_ptr<signIn> _signIn;
     std::unique_ptr<profile> _profile;
+    std::unique_ptr<mapScreen> _mapScreen;
 
 public:
     referenceSwitch(const sf::Font &, sf::Vector2f, sf::Vector2f);
