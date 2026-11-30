@@ -17,6 +17,10 @@ protected:
     roundedRectangle _background;
     sf::Text _brand;
     sf::Text _title;
+    std::string _titleKey;
+    float _titleY = 0.f;
+    std::string _formLanguage;
+    std::vector<std::string> _labelKeys;
 
     std::vector<std::unique_ptr<inputBox>> _inputFields;
     std::vector<textBox> _labels;

@@ -1,5 +1,4 @@
 #ifndef STATEWIN_HPP
-
 #define STATEWIN_HPP
 
 enum class STATEWIN
@@ -8,7 +7,8 @@ enum class STATEWIN
     SIGNIN = 2,
     PROFILE = 3,
     MAP = 4,
-    RENTCAT = 5
+    RENTCAT = 5,
+    SETTINGS = 6
 };
 
 #endif

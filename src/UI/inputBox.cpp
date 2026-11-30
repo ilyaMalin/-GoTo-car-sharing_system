@@ -8,17 +8,49 @@ inputBox::inputBox(sf::Vector2f boxSize, sf::Vector2f boxPositions, const sf::Fo
 
 void inputBox::setColor()
 {
-    if (this->_isFocused)
+    if (_darkTheme)
     {
-        this->_box.setFillColor({245, 248, 255});
-        this->_box.setOutlineColor({30, 144, 255});
-        this->_box.setOutlineThickness(3.f);
+        _text.setFillColor({235, 240, 248});
+        setColorCaret({235, 240, 248});
+
+        if (_isFocused)
+        {
+            _box.setFillColor({43, 56, 75});
+            _box.setOutlineColor({59, 130, 246});
+            _box.setOutlineThickness(3.f);
+        }
+        else
+        {
+            _box.setFillColor({34, 43, 58});
+            _box.setOutlineColor({76, 89, 108});
+            _box.setOutlineThickness(2.f);
+        }
         return;
     }
 
-    this->_box.setFillColor({255, 255, 255});
-    this->_box.setOutlineColor({170, 180, 195});
-    this->_box.setOutlineThickness(2.f);
+    _text.setFillColor(sf::Color::Black);
+    setColorCaret(sf::Color::Black);
+
+    if (_isFocused)
+    {
+        _box.setFillColor({245, 248, 255});
+        _box.setOutlineColor({30, 144, 255});
+        _box.setOutlineThickness(3.f);
+        return;
+    }
+
+    _box.setFillColor({255, 255, 255});
+    _box.setOutlineColor({170, 180, 195});
+    _box.setOutlineThickness(2.f);
+}
+
+void inputBox::setTheme(bool darkTheme)
+{
+    if (_darkTheme == darkTheme)
+        return;
+
+    _darkTheme = darkTheme;
+    setColor();
 }
 
 void inputBox::setFocus(bool focus)
@@ -40,6 +72,13 @@ sf::FloatRect inputBox::getBoxBorder() const
 const std::string &inputBox::getText() const
 {
     return this->_inputText;
+}
+
+void inputBox::setText(const std::string &text)
+{
+    _inputText = text;
+    _text.setString(_inputText);
+    moveCaret();
 }
 
 void inputBox::draw(sf::RenderWindow &window) const

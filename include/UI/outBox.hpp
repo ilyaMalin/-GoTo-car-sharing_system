@@ -8,6 +8,7 @@
 #include <SFML/Graphics/Text.hpp>
 #include <SFML/System/Clock.hpp>
 #include <SFML/System/Vector2.hpp>
+#include <SFML/Graphics/RectangleShape.hpp>
 #include <SFML/Window/Event.hpp>
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +31,9 @@ private:
 
     sf::Text _titleText;
     sf::Text _messageText;
-    sf::Text _closeHint;
+
+    sf::RectangleShape _closeLine1;
+    sf::RectangleShape _closeLine2;
 
     sf::Clock _clock;
     sf::Clock _dismissClock;
@@ -47,6 +50,7 @@ private:
     std::uint8_t _dismissStartAlpha = 255;
     bool _visible = false;
     bool _dismissing = false;
+    std::string _language = "ru";
 
     sf::Color _baseCardColor{255, 255, 255, 255};
     sf::Color _baseOutlineColor{226, 232, 240, 255};
@@ -62,6 +66,7 @@ private:
 public:
     explicit outBox(const sf::Font &, sf::Vector2f = {800.f, 1200.f}, sf::Vector2f = {540.f, 118.f});
 
+    void setLanguage(const std::string &language) { _language = language; }
     void show(const std::string &, NotifyType = NotifyType::Error, float = 3.5f, float = 0.45f);
 
     void hide();

@@ -1,17 +1,20 @@
 #pragma once
 #include "stateWin.hpp"
 #include "user/User.hpp"
+#include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/Font.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <SFML/Window/Event.hpp>
 #include "outBox.hpp"
 #include <memory>
+#include <string>
 
 class AuthService;
 class signUp;
 class signIn;
 class profile;
+class settings;
 
 class referenceSwitch
 {
@@ -19,10 +22,12 @@ private:
     STATEWIN _state = STATEWIN::SIGNIN;
     AuthService &_authService;
     std::unique_ptr<User> _currentUser;
+    std::string _language = "ru";
 
     std::unique_ptr<signUp> _signUp;
     std::unique_ptr<signIn> _signIn;
     std::unique_ptr<profile> _profile;
+    std::unique_ptr<settings> _settings;
 
     outBox _notifyBox;
 
@@ -32,7 +37,13 @@ public:
 
     AuthService &auth() { return _authService; }
     void setCurrentUser(std::unique_ptr<User> user);
+    User *currentUser() { return _currentUser.get(); }
     const User *currentUser() const { return _currentUser.get(); }
+    const std::string &language() const { return _currentUser ? _currentUser->settings().language : _language; }
+
+    bool saveCurrentUser();
+    bool isDarkTheme() const;
+    sf::Color backgroundColor() const;
 
     void notify(const std::string &, NotifyType = NotifyType::Error, float = 3.5f);
 

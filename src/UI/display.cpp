@@ -1,14 +1,38 @@
 #include "display.hpp"
 #include "referenceSwitch.hpp"
+#include "Localization.hpp"
+
+void display::syncLanguage()
+{
+    const std::string language = _referenceSwitch.language();
+    if (language == _activeLanguage)
+        return;
+
+    _activeLanguage = language;
+
+    for (std::size_t i = 0; i < _references.size() && i < _referenceKeys.size(); ++i)
+        _references[i].setString(localizedString(language, _referenceKeys[i]));
+
+    for (std::size_t i = 0; i < _buttonTexts.size() && i < _buttonKeys.size(); ++i)
+    {
+        _buttonTexts[i].setString(localizedString(language, _buttonKeys[i]));
+        const sf::Vector2f position = _buttons[i].getPosition();
+        const sf::Vector2f size = _buttons[i].getSize();
+        const auto bounds = _buttonTexts[i].getLocalBounds();
+        _buttonTexts[i].setPosition({position.x + (size.x - bounds.size.x) / 2.f - bounds.position.x,
+                                     position.y + (size.y - bounds.size.y) / 2.f - bounds.position.y});
+    }
+}
 
 void display::addReference(const sf::Font &font, const std::string &text, unsigned int characterSize, sf::Vector2f position, STATEWIN target)
 {
-    this->_references.emplace_back(font, text, characterSize);
+    this->_references.emplace_back(font, localizedString(_referenceSwitch.language(), text), characterSize);
 
     this->_references.back().setPosition(position);
     this->_references.back().setFillColor(_defaultColor);
 
     this->_referenceTargets.push_back(target);
+    this->_referenceKeys.push_back(text);
 }
 
 void display::drawReferences(sf::RenderWindow &window) const
@@ -61,7 +85,7 @@ void display::addButton(const sf::Font &font, const std::string &text, unsigned 
     this->_buttons.back().setOutlineThickness(0.f);
     this->_buttons.back().setFillColor(this->_buttonColor);
 
-    this->_buttonTexts.emplace_back(font, text, characterSize);
+    this->_buttonTexts.emplace_back(font, localizedString(_referenceSwitch.language(), text), characterSize);
 
     const auto bounds = this->_buttonTexts.back().getLocalBounds();
 
@@ -71,6 +95,7 @@ void display::addButton(const sf::Font &font, const std::string &text, unsigned 
     this->_buttonTexts.back().setFillColor(this->_buttonTextColor);
 
     this->_buttonTargets.push_back(target);
+    this->_buttonKeys.push_back(text);
 }
 
 void display::drawButtons(sf::RenderWindow &window) const

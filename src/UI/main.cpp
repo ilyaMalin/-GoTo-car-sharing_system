@@ -58,7 +58,7 @@ int main()
         }
 
         screenManager.update();
-        window.clear({239, 243, 248});
+        window.clear(screenManager.backgroundColor());
         screenManager.draw(window);
         window.display();
     }

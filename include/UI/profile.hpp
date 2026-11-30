@@ -1,12 +1,12 @@
 #ifndef PROFILE_HPP
-
 #define PROFILE_HPP
+
 #include "display.hpp"
-#include "User.hpp"
+#include "user/User.hpp"
 #include "roundedRectangle.hpp"
 #include <SFML/Graphics/Text.hpp>
-#include <vector>
 #include <string>
+#include <vector>
 
 class profile : public display
 {

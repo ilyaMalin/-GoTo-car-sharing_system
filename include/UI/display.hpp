@@ -20,10 +20,13 @@ protected:
 
     std::vector<sf::Text> _references;
     std::vector<STATEWIN> _referenceTargets;
+    std::vector<std::string> _referenceKeys;
 
     std::vector<roundedRectangle> _buttons;
     std::vector<sf::Text> _buttonTexts;
     std::vector<STATEWIN> _buttonTargets;
+    std::vector<std::string> _buttonKeys;
+    std::string _activeLanguage;
 
     sf::Color _defaultColor{80, 80, 80};
     sf::Color _hoverColor{30, 144, 255};
@@ -31,6 +34,7 @@ protected:
     sf::Color _buttonHoverColor{20, 110, 210};
     sf::Color _buttonTextColor{255, 255, 255};
 
+    void syncLanguage();
     void drawReferences(sf::RenderWindow &) const;
     bool handleReferencesEvent(const sf::Event &, const sf::RenderWindow &);
     void drawButtons(sf::RenderWindow &) const;

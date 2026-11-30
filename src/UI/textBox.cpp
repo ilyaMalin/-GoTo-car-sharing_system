@@ -11,3 +11,9 @@ void textBox::draw(sf::RenderWindow &window) const
 {
     window.draw(this->_text);
 }
+
+void textBox::setString(const std::string &text)
+{
+    _text.setString(
+        sf::String::fromUtf8(text.begin(), text.end()));
+}

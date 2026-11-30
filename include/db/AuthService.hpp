@@ -4,7 +4,8 @@
 #include <memory>
 #include <string>
 
-enum class AuthResult {
+enum class AuthResult
+{
     Ok,
     InvalidLogin,
     WeakPassword,
@@ -13,19 +14,20 @@ enum class AuthResult {
     WrongPassword
 };
 
-// Регистрация и вход: то, что вызывают формы signUp и signIn
-class AuthService {
+class AuthService
+{
 public:
-    AuthService(TableUser& users, TableRental& rentals) : users_(users), rentals_(rentals) {}
+    AuthService(TableUser &users, TableRental &rentals) : users_(users), rentals_(rentals) {}
 
-    AuthResult registerUser(const std::string& login, const std::string& password);
-    AuthResult login(const std::string& login, const std::string& password,
-                     std::unique_ptr<User>& out);
+    AuthResult registerUser(const std::string &login, const std::string &password);
+    AuthResult login(const std::string &login, const std::string &password,
+                     std::unique_ptr<User> &out);
 
-    // Текст ошибки для показа на форме
+    bool saveUser(const User &user);
+
     static std::string message(AuthResult result);
 
 private:
-    TableUser& users_;
-    TableRental& rentals_;
+    TableUser &users_;
+    TableRental &rentals_;
 };

@@ -1,4 +1,5 @@
 #include "outBox.hpp"
+#include "Localization.hpp"
 
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Window/Keyboard.hpp>
@@ -30,7 +31,7 @@ namespace
 
 outBox::outBox(const sf::Font &font, sf::Vector2f viewSize, sf::Vector2f cardSize)
     : _shadow(cardSize, 20.f), _card(cardSize, 20.f), _leftAccent({5.f, std::max(24.f, cardSize.y - 36.f)}, 2.5f),
-      _statusDot(5.f), _titleText(font, "", 19), _messageText(font, "", 16), _closeHint(font, "\xC3\x97", 22),
+      _statusDot(5.f), _titleText(font, "", 23), _messageText(font, "", 24),
       _basePosition({(viewSize.x - cardSize.x) / 2.f, 64.f}), _cardSize(cardSize)
 {
     _shadow.setFillColor({15, 23, 42, 22});
@@ -45,7 +46,18 @@ outBox::outBox(const sf::Font &font, sf::Vector2f viewSize, sf::Vector2f cardSiz
     _titleText.setStyle(sf::Text::Bold);
     _titleText.setFillColor(_baseTitleColor);
     _messageText.setFillColor(_baseMessageColor);
-    _closeHint.setFillColor(_baseHintColor);
+
+    _closeLine1.setSize({18.f, 2.5f});
+    _closeLine2.setSize({18.f, 2.5f});
+
+    _closeLine1.setOrigin({9.f, 1.25f});
+    _closeLine2.setOrigin({9.f, 1.25f});
+
+    _closeLine1.setRotation(sf::degrees(45.f));
+    _closeLine2.setRotation(sf::degrees(-45.f));
+
+    _closeLine1.setFillColor(_baseHintColor);
+    _closeLine2.setFillColor(_baseHintColor);
 
     updateLayout(0.f);
     applyAlpha(0);
@@ -112,7 +124,11 @@ void outBox::updateLayout(float animationProgress)
 
     _titleText.setPosition({position.x + 48.f, position.y + 15.f});
     _messageText.setPosition({position.x + 30.f, position.y + 55.f});
-    _closeHint.setPosition({position.x + _cardSize.x - 31.f, position.y + 12.f});
+
+    const sf::Vector2f closePosition{position.x + _cardSize.x - 29.f, position.y + 29.f};
+
+    _closeLine1.setPosition(closePosition);
+    _closeLine2.setPosition(closePosition);
 }
 
 void outBox::applyAlpha(std::uint8_t alpha)
@@ -126,7 +142,8 @@ void outBox::applyAlpha(std::uint8_t alpha)
     _statusDot.setFillColor(withAlpha(_baseAccentColor, alpha));
     _titleText.setFillColor(withAlpha(_baseTitleColor, alpha));
     _messageText.setFillColor(withAlpha(_baseMessageColor, alpha));
-    _closeHint.setFillColor(withAlpha(_baseHintColor, alpha));
+    _closeLine1.setFillColor(withAlpha(_baseHintColor, alpha));
+    _closeLine2.setFillColor(withAlpha(_baseHintColor, alpha));
 }
 
 void outBox::show(const std::string &message, NotifyType type, float durationSec, float fadeSec)
@@ -135,15 +152,15 @@ void outBox::show(const std::string &message, NotifyType type, float durationSec
     {
     case NotifyType::Error:
         _baseAccentColor = {220, 70, 82, 255};
-        _titleText.setString("Error");
+        _titleText.setString(localizedString(_language, "Error"));
         break;
     case NotifyType::Success:
         _baseAccentColor = {22, 163, 110, 255};
-        _titleText.setString("Success");
+        _titleText.setString(localizedString(_language, "Success"));
         break;
     case NotifyType::Info:
         _baseAccentColor = {59, 130, 246, 255};
-        _titleText.setString("Notice");
+        _titleText.setString(localizedString(_language, "Notice"));
         break;
     }
 
@@ -256,5 +273,6 @@ void outBox::draw(sf::RenderWindow &window) const
     window.draw(_statusDot);
     window.draw(_titleText);
     window.draw(_messageText);
-    window.draw(_closeHint);
+    window.draw(_closeLine1);
+    window.draw(_closeLine2);
 }
