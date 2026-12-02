@@ -37,7 +37,7 @@ cmake --build build --config Release
 
 После успешной сборки запускаем исполняемый файл
 ```bash
-./build/bin/GoTo.exe
+./build/bin/GoTo
 ```
 
 **ВАЖНО: Для работы карты требуется подключение к интернету и настроенный API-ключ MapTiler.**

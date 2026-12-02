@@ -8,7 +8,10 @@ enum class STATEWIN
     PROFILE = 3,
     MAP = 4,
     RENTCAT = 5,
-    SETTINGS = 6
+    SETTINGS = 6,
+    DRIVER_LICENSE = 7,
+    WALLET = 8,
+    RENTAL_HISTORY = 9
 };
 
 #endif

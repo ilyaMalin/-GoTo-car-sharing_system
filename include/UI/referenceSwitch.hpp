@@ -15,6 +15,10 @@ class signUp;
 class signIn;
 class profile;
 class settings;
+class driverLicenseScreen;
+class walletScreen;
+class rentalHistoryScreen;
+class mapEntryScreen;
 
 class referenceSwitch
 {
@@ -28,6 +32,10 @@ private:
     std::unique_ptr<signIn> _signIn;
     std::unique_ptr<profile> _profile;
     std::unique_ptr<settings> _settings;
+    std::unique_ptr<driverLicenseScreen> _driverLicenseScreen;
+    std::unique_ptr<walletScreen> _walletScreen;
+    std::unique_ptr<rentalHistoryScreen> _rentalHistoryScreen;
+    std::unique_ptr<mapEntryScreen> _mapEntryScreen;
 
     outBox _notifyBox;
 

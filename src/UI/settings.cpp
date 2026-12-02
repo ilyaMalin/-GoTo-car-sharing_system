@@ -3,6 +3,7 @@
 #include "user/User.hpp"
 #include "user/UserValidator.hpp"
 #include "Localization.hpp"
+#include "UiTheme.hpp"
 
 #include <SFML/Window/Mouse.hpp>
 #include <string>
@@ -11,11 +12,11 @@ namespace
 {
     sf::Color primaryTextColor(bool dark)
     {
-        return dark ? sf::Color{235, 240, 248} : sf::Color{35, 45, 60};
+        return uiTheme::palette(dark).text;
     }
     sf::Color secondaryTextColor(bool dark)
     {
-        return dark ? sf::Color{172, 184, 201} : sf::Color{105, 116, 132};
+        return uiTheme::palette(dark).muted;
     }
 }
 
@@ -210,8 +211,8 @@ void settings::saveContactDetails()
 void settings::draw(sf::RenderWindow &window) const
 {
     const bool dark = _referenceSwitch.isDarkTheme();
-    const sf::Color cardColor = dark ? sf::Color{37, 47, 63} : sf::Color{255, 255, 255};
-    const sf::Color outlineColor = dark ? sf::Color{64, 78, 99} : sf::Color{220, 225, 232};
+    const sf::Color cardColor = uiTheme::palette(dark).card;
+    const sf::Color outlineColor = uiTheme::palette(dark).border;
     const sf::Color primaryText = primaryTextColor(dark);
     const sf::Color secondaryText = secondaryTextColor(dark);
 

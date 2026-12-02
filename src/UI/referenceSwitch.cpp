@@ -2,9 +2,14 @@
 #include "db/AuthService.hpp"
 #include "profile.hpp"
 #include "settings.hpp"
+#include "driverLicenseScreen.hpp"
+#include "walletScreen.hpp"
+#include "rentalHistoryScreen.hpp"
+#include "mapEntryScreen.hpp"
 #include "signIn.hpp"
 #include "signUp.hpp"
 #include "Localization.hpp"
+#include "UiTheme.hpp"
 
 referenceSwitch::referenceSwitch(AuthService &authService, const sf::Font &font, sf::Vector2f boxSize, sf::Vector2f boxPosition)
     : _authService(authService), _notifyBox(font)
@@ -13,6 +18,10 @@ referenceSwitch::referenceSwitch(AuthService &authService, const sf::Font &font,
     _signUp = std::make_unique<signUp>(*this, boxSize, boxPosition, font);
     _profile = std::make_unique<profile>(*this, font);
     _settings = std::make_unique<settings>(*this, font);
+    _driverLicenseScreen = std::make_unique<driverLicenseScreen>(*this, font);
+    _walletScreen = std::make_unique<walletScreen>(*this, font);
+    _rentalHistoryScreen = std::make_unique<rentalHistoryScreen>(*this, font);
+    _mapEntryScreen = std::make_unique<mapEntryScreen>(*this, font);
 }
 
 referenceSwitch::~referenceSwitch() = default;
@@ -43,12 +52,14 @@ bool referenceSwitch::isDarkTheme() const
 
 sf::Color referenceSwitch::backgroundColor() const
 {
-    return isDarkTheme() ? sf::Color{25, 32, 44} : sf::Color{239, 243, 248};
+    return uiTheme::palette(isDarkTheme()).background;
 }
 
 void referenceSwitch::setStateWin(STATEWIN stateWin)
 {
-    if ((stateWin == STATEWIN::PROFILE || stateWin == STATEWIN::SETTINGS) && !_currentUser)
+    if ((stateWin == STATEWIN::PROFILE || stateWin == STATEWIN::SETTINGS || stateWin == STATEWIN::DRIVER_LICENSE ||
+         stateWin == STATEWIN::WALLET || stateWin == STATEWIN::RENTAL_HISTORY || stateWin == STATEWIN::MAP) &&
+        !_currentUser)
     {
         _state = STATEWIN::SIGNIN;
         return;
@@ -67,6 +78,18 @@ void referenceSwitch::setStateWin(STATEWIN stateWin)
     else if (_state == STATEWIN::PROFILE && _profile)
     {
         _profile->setUser(_currentUser.get());
+    }
+    else if (_state == STATEWIN::DRIVER_LICENSE && _driverLicenseScreen)
+    {
+        _driverLicenseScreen->onEnter();
+    }
+    else if (_state == STATEWIN::WALLET && _walletScreen)
+    {
+        _walletScreen->onEnter();
+    }
+    else if (_state == STATEWIN::RENTAL_HISTORY && _rentalHistoryScreen)
+    {
+        _rentalHistoryScreen->onEnter();
     }
 }
 
@@ -90,6 +113,18 @@ void referenceSwitch::handleEvent(const sf::Event &event, const sf::RenderWindow
         break;
     case STATEWIN::SETTINGS:
         _settings->handleEvent(event, window);
+        break;
+    case STATEWIN::DRIVER_LICENSE:
+        _driverLicenseScreen->handleEvent(event, window);
+        break;
+    case STATEWIN::WALLET:
+        _walletScreen->handleEvent(event, window);
+        break;
+    case STATEWIN::RENTAL_HISTORY:
+        _rentalHistoryScreen->handleEvent(event, window);
+        break;
+    case STATEWIN::MAP:
+        _mapEntryScreen->handleEvent(event, window);
         break;
     default:
         break;
@@ -122,6 +157,18 @@ void referenceSwitch::update()
     case STATEWIN::SETTINGS:
         _settings->update();
         break;
+    case STATEWIN::DRIVER_LICENSE:
+        _driverLicenseScreen->update();
+        break;
+    case STATEWIN::WALLET:
+        _walletScreen->update();
+        break;
+    case STATEWIN::RENTAL_HISTORY:
+        _rentalHistoryScreen->update();
+        break;
+    case STATEWIN::MAP:
+        _mapEntryScreen->update();
+        break;
     default:
         break;
     }
@@ -144,6 +191,18 @@ void referenceSwitch::draw(sf::RenderWindow &window) const
         break;
     case STATEWIN::SETTINGS:
         _settings->draw(window);
+        break;
+    case STATEWIN::DRIVER_LICENSE:
+        _driverLicenseScreen->draw(window);
+        break;
+    case STATEWIN::WALLET:
+        _walletScreen->draw(window);
+        break;
+    case STATEWIN::RENTAL_HISTORY:
+        _rentalHistoryScreen->draw(window);
+        break;
+    case STATEWIN::MAP:
+        _mapEntryScreen->draw(window);
         break;
     default:
         break;
