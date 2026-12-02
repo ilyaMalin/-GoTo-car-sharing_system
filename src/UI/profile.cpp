@@ -19,30 +19,17 @@ namespace
 profile::profile(referenceSwitch &referenceSwitch, const sf::Font &font)
     : display(referenceSwitch),
       _title(font, "My Profile", 58),
-      _findRideHeading(font, "Find your next ride", 29),
-      _findRideDescription(font, "Explore nearby cars on the interactive map", 18),
+      _findRideHeading(font, "Find your next ride", 24),
+      _findRideDescription(font, "Explore nearby cars on the interactive map", 16),
       _findRideCard({640.f, 150.f}, 24.f),
-      _findRideAccent({7.f, 92.f}, 4.f),
-      _mapLineOne({190.f, 7.f}),
-      _mapLineTwo({150.f, 7.f}),
-      _mapLineThree({112.f, 7.f}),
-      _mapPin(18.f),
-      _mapPinCenter(6.f)
+      _findRideAccent({7.f, 92.f}, 4.f)
 {
     _title.setPosition({80.f, 48.f});
 
     _findRideCard.setPosition({80.f, 350.f});
     _findRideAccent.setPosition({108.f, 379.f});
-    _findRideHeading.setPosition({134.f, 376.f});
-    _findRideDescription.setPosition({134.f, 424.f});
-    _mapLineOne.setPosition({500.f, 385.f});
-    _mapLineOne.setRotation(sf::degrees(22.f));
-    _mapLineTwo.setPosition({525.f, 440.f});
-    _mapLineTwo.setRotation(sf::degrees(-28.f));
-    _mapLineThree.setPosition({585.f, 370.f});
-    _mapLineThree.setRotation(sf::degrees(-48.f));
-    _mapPin.setPosition({616.f, 411.f});
-    _mapPinCenter.setPosition({628.f, 423.f});
+    _findRideHeading.setPosition({134.f, 372.f});
+    _findRideDescription.setPosition({134.f, 444.f});
 
     addSection(font, "Personal information", "", {80.f, 150.f}, {640.f, 180.f});
     addSection(font, "Wallet", "", {80.f, 530.f}, {300.f, 200.f});
@@ -50,7 +37,7 @@ profile::profile(referenceSwitch &referenceSwitch, const sf::Font &font)
     addSection(font, "Rental history", "", {80.f, 760.f}, {300.f, 200.f});
     addSection(font, "Settings", "", {420.f, 760.f}, {300.f, 200.f});
 
-    addButton(font, "Find a car", 20, {478.f, 394.f}, {212.f, 56.f}, STATEWIN::MAP);
+    addButton(font, "Find a car", 18, {498.f, 398.f}, {192.f, 52.f}, STATEWIN::MAP);
     addButton(font, "Top up", 17, {100.f, 676.f}, {260.f, 40.f}, STATEWIN::WALLET);
     addButton(font, "Manage license", 16, {440.f, 676.f}, {260.f, 40.f}, STATEWIN::DRIVER_LICENSE);
     addButton(font, "View history", 17, {100.f, 906.f}, {260.f, 40.f}, STATEWIN::RENTAL_HISTORY);
@@ -168,22 +155,6 @@ void profile::draw(sf::RenderWindow &window) const
     auto mapDescription = _findRideDescription;
     mapDescription.setFillColor(colors.muted);
     window.draw(mapDescription);
-
-    const sf::Color roadColor = _referenceSwitch.isDarkTheme()
-                                    ? sf::Color{82, 101, 127, 210}
-                                    : sf::Color{191, 207, 224, 230};
-    for (const sf::RectangleShape *road : {&_mapLineOne, &_mapLineTwo, &_mapLineThree})
-    {
-        auto line = *road;
-        line.setFillColor(roadColor);
-        window.draw(line);
-    }
-    auto pin = _mapPin;
-    pin.setFillColor(colors.accent);
-    window.draw(pin);
-    auto pinCenter = _mapPinCenter;
-    pinCenter.setFillColor(sf::Color::White);
-    window.draw(pinCenter);
 
     for (const auto &section : _sections)
     {

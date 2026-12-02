@@ -65,7 +65,16 @@ namespace
                 result.push_back(static_cast<char>(c));
                 previousSpace = false;
             }
-            else if (c == ',' || c == '/' || c == '-')
+            else if (c == ',')
+            {
+                if (!result.empty() && result.back() != ' ')
+                {
+                    result.push_back(',');
+                    result.push_back(' ');
+                    previousSpace = true;
+                }
+            }
+            else if (c == '/' || c == '-')
             {
                 if (!result.empty() && result.back() != ' ')
                     result.push_back(static_cast<char>(c));
@@ -123,10 +132,10 @@ driverLicenseScreen::driverLicenseScreen(referenceSwitch &refSwitch, const sf::F
       _title(font, "Driver license", 58),
       _subtitle(font, "Add your driving document to unlock car rentals", 23),
       _card({640.f, 690.f}, 24.f),
-      _statusPill({205.f, 40.f}, 18.f),
+      _statusPill({250.f, 40.f}, 18.f),
       _removeButton({250.f, 54.f}, 16.f),
       _cardHeading(font, "License details", 29),
-      _statusText(font, "Not added", 17),
+      _statusText(font, "Not added", 16),
       _numberLabel(font, "Document number", 21),
       _categoriesLabel(font, "Categories", 21),
       _expiryLabel(font, "Expiry year", 21),
@@ -145,7 +154,7 @@ driverLicenseScreen::driverLicenseScreen(referenceSwitch &refSwitch, const sf::F
     _card.setPosition({80.f, 190.f});
     _cardHeading.setPosition({112.f, 222.f});
 
-    _statusPill.setPosition({483.f, 215.f});
+    _statusPill.setPosition({438.f, 215.f});
     _statusPill.setOutlineThickness(0.f);
     _statusText.setPosition({538.f, 224.f});
 
@@ -234,8 +243,9 @@ void driverLicenseScreen::updateStatus()
         _statusText.setString(localizedString(_referenceSwitch.language(), "License expired"));
     }
 
+    _statusText.setCharacterSize(_referenceSwitch.language() == "ru" ? 14u : 16u);
     const auto bounds = _statusText.getLocalBounds();
-    _statusText.setPosition({483.f + (205.f - bounds.size.x) / 2.f - bounds.position.x,
+    _statusText.setPosition({438.f + (250.f - bounds.size.x) / 2.f - bounds.position.x,
                              215.f + (40.f - bounds.size.y) / 2.f - bounds.position.y});
 }
 

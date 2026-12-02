@@ -19,18 +19,12 @@ private:
 
     roundedRectangle _findRideCard;
     roundedRectangle _findRideAccent;
-    sf::RectangleShape _mapLineOne;
-    sf::RectangleShape _mapLineTwo;
-    sf::RectangleShape _mapLineThree;
-    sf::CircleShape _mapPin;
-    sf::CircleShape _mapPinCenter;
 
     std::vector<roundedRectangle> _sections;
     std::vector<sf::Text> _sectionTitles;
     std::vector<sf::Text> _sectionContents;
 
-    void addSection(const sf::Font &, const std::string &, const std::string &,
-                    sf::Vector2f, sf::Vector2f);
+    void addSection(const sf::Font &, const std::string &, const std::string &, sf::Vector2f, sf::Vector2f);
 
 public:
     profile(referenceSwitch &, const sf::Font &);

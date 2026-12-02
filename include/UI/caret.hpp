@@ -23,6 +23,7 @@ public:
     caret(const sf::Vector2f &, const sf::Vector2f &);
     void setColor(sf::Color);
     void setVisible(bool);
+    void resetBlink();
     void setPosition(const float &);
     void draw(sf::RenderWindow &) const;
 };

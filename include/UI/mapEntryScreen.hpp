@@ -26,6 +26,7 @@ private:
     sf::RectangleShape _roadOne;
     sf::RectangleShape _roadTwo;
     sf::RectangleShape _roadThree;
+    roundedRectangle _miniMapBg;
     sf::CircleShape _mapPinOuter;
     sf::CircleShape _mapPinInner;
     std::string _screenLanguage;

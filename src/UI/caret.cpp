@@ -25,6 +25,12 @@ void caret::setVisible(bool visible)
     this->_isVisible = visible;
 }
 
+void caret::resetBlink()
+{
+    this->_isVisible = true;
+    this->_clock.restart();
+}
+
 void caret::setPosition(const float &positionX)
 {
     auto currentPositionY = this->_caret.getPosition().y;

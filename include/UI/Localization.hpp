@@ -46,6 +46,7 @@ inline std::string localizedText(const std::string &language, const std::string 
         Entry{"Notifications: ", "Уведомления: "},
         Entry{"On", "Вкл."},
         Entry{"Off", "Выкл."},
+        Entry{"View history", "Открыть историю"},
         Entry{"Manage application preferences", "Управление настройками приложения"},
         Entry{"Manage your preferences", "Настройте приложение"},
         Entry{"Manage license", "Управление правами"},

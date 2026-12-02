@@ -1,6 +1,6 @@
 #include "outBox.hpp"
 #include "Localization.hpp"
-
+#include "UiTheme.hpp"
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
@@ -31,7 +31,7 @@ namespace
 
 outBox::outBox(const sf::Font &font, sf::Vector2f viewSize, sf::Vector2f cardSize)
     : _shadow(cardSize, 20.f), _card(cardSize, 20.f), _leftAccent({5.f, std::max(24.f, cardSize.y - 36.f)}, 2.5f),
-      _statusDot(5.f), _titleText(font, "", 23), _messageText(font, "", 24),
+      _statusDot(5.f), _titleText(font, "", 22), _messageText(font, "", 20),
       _basePosition({(viewSize.x - cardSize.x) / 2.f, 64.f}), _cardSize(cardSize)
 {
     _shadow.setFillColor({15, 23, 42, 22});
@@ -164,9 +164,15 @@ void outBox::show(const std::string &message, NotifyType type, float durationSec
         break;
     }
 
-    const std::string wrappedMessage = wrapUtf8(message, 58);
-    _messageText.setString(sf::String::fromUtf8(
-        wrappedMessage.begin(), wrappedMessage.end()));
+    const std::string wrappedMessage = wrapUtf8(message, 46);
+    _messageText.setString(sf::String::fromUtf8(wrappedMessage.begin(), wrappedMessage.end()));
+
+    const auto palette = uiTheme::palette(_darkTheme);
+    _baseCardColor = palette.card;
+    _baseOutlineColor = palette.border;
+    _baseTitleColor = palette.text;
+    _baseMessageColor = palette.muted;
+    _baseHintColor = palette.muted;
 
     _duration = std::max(0.f, durationSec);
     _fadeDuration = std::clamp(fadeSec, 0.f, _duration);
@@ -257,6 +263,13 @@ void outBox::update()
         const float remaining = _duration - elapsed;
         opacity = std::min(opacity, std::clamp(remaining / _fadeDuration, 0.f, 1.f));
     }
+
+    const auto palette = uiTheme::palette(_darkTheme);
+    _baseCardColor = palette.card;
+    _baseOutlineColor = palette.border;
+    _baseTitleColor = palette.text;
+    _baseMessageColor = palette.muted;
+    _baseHintColor = palette.muted;
 
     updateLayout(entranceProgress);
     applyAlpha(static_cast<std::uint8_t>(opacity * 255.f));

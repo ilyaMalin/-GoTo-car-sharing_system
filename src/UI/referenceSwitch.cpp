@@ -138,6 +138,7 @@ void referenceSwitch::notify(const std::string &msg, NotifyType type, float sec)
         return;
     }
     _notifyBox.setLanguage(language());
+    _notifyBox.setDarkTheme(isDarkTheme());
     _notifyBox.show(localizedText(language(), msg), type, sec);
 }
 

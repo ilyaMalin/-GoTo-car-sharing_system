@@ -1,5 +1,13 @@
 #include "inputBox.hpp"
 
+namespace
+{
+    sf::String toSfString(const std::string &utf8)
+    {
+        return sf::String::fromUtf8(utf8.begin(), utf8.end());
+    }
+}
+
 inputBox::inputBox(sf::Vector2f boxSize, sf::Vector2f boxPositions, const sf::Font &font, sf::Color color)
     : box(boxSize, boxPositions, font), _caret(boxSize, boxPositions)
 {
@@ -76,9 +84,12 @@ const std::string &inputBox::getText() const
 
 void inputBox::setText(const std::string &text)
 {
-    _inputText = text;
-    _text.setString(_inputText);
-    moveCaret();
+    this->_inputText = text;
+    const sf::String current = toSfString(this->_inputText);
+    this->updateTextScale(current);
+    this->_text.setString(current);
+    this->_caretPos = current.getSize();
+    this->moveCaret();
 }
 
 void inputBox::draw(sf::RenderWindow &window) const
@@ -92,31 +103,135 @@ void inputBox::draw(sf::RenderWindow &window) const
     }
 }
 
-void inputBox::moveCaret()
+void inputBox::updateTextScale(const sf::String &str)
 {
-    const float positionLastCharacter = this->_text.getPosition().x + this->_text.getLocalBounds().size.x;
-    this->_caret.setPosition(positionLastCharacter);
+    if (this->_baseCharacterSize == 0)
+        this->_baseCharacterSize = this->_text.getCharacterSize();
+
+    const float maxAllowedWidth = this->getBoxBorder().size.x - 16.f;
+    unsigned int size = this->_baseCharacterSize;
+
+    sf::Text probe = this->_text;
+    probe.setCharacterSize(size);
+    probe.setString(str);
+
+    while (size > 12u && probe.getLocalBounds().size.x > maxAllowedWidth)
+    {
+        --size;
+        probe.setCharacterSize(size);
+    }
+
+    this->_text.setCharacterSize(size);
 }
 
-void inputBox::removeLastCharacter()
+float inputBox::caretXForIndex(std::size_t charIndex) const
 {
-    if (!this->_inputText.empty())
+    const sf::String current = toSfString(this->_inputText);
+    const std::size_t clamped = std::min(charIndex, current.getSize());
+
+    sf::Text prefixText = this->_text;
+    prefixText.setString(current.substring(0, clamped));
+
+    const float baseX = this->_text.getPosition().x;
+    if (clamped == 0)
+        return baseX;
+
+    const auto bounds = prefixText.getLocalBounds();
+    return baseX + bounds.position.x + bounds.size.x;
+}
+
+void inputBox::moveCaret()
+{
+    this->_caret.setPosition(caretXForIndex(this->_caretPos));
+}
+
+void inputBox::handleMouseClick(sf::Vector2f worldPos)
+{
+    if (!this->getBoxBorder().contains(worldPos))
+        return;
+
+    const sf::String current = toSfString(this->_inputText);
+    std::size_t bestIndex = 0;
+    float bestDist = std::abs(worldPos.x - caretXForIndex(0));
+
+    for (std::size_t i = 1; i <= current.getSize(); ++i)
     {
-        this->_inputText.pop_back();
-        this->_text.setString(this->_inputText);
+        const float dist = std::abs(worldPos.x - caretXForIndex(i));
+        if (dist < bestDist)
+        {
+            bestDist = dist;
+            bestIndex = i;
+        }
     }
+
+    this->_caretPos = bestIndex;
+    this->moveCaret();
+    this->_caret.setVisible(true);
+}
+
+void inputBox::removeCharacterBeforeCaret()
+{
+    sf::String current = toSfString(this->_inputText);
+    if (this->_caretPos == 0 || current.isEmpty())
+        return;
+
+    current.erase(this->_caretPos - 1, 1);
+    --this->_caretPos;
+    const auto utf8 = current.toUtf8();
+    this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
+    this->_text.setString(current);
+}
+
+void inputBox::removeCharacterAtCaret()
+{
+    sf::String current = toSfString(this->_inputText);
+    if (this->_caretPos >= current.getSize())
+        return;
+
+    current.erase(this->_caretPos, 1);
+    const auto utf8 = current.toUtf8();
+    this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
+    this->_text.setString(current);
 }
 
 void inputBox::handleKeyPressed(const sf::Keyboard::Key &key)
 {
+    const sf::String current = toSfString(this->_inputText);
+
     switch (key)
     {
-    case sf::Keyboard::Key::Backspace:
-    {
-        this->removeLastCharacter();
-        this->moveCaret();
+    case sf::Keyboard::Key::Left:
+        if (this->_caretPos > 0)
+        {
+            --this->_caretPos;
+            this->moveCaret();
+            this->_caret.setVisible(true);
+        }
         break;
-    }
+
+    case sf::Keyboard::Key::Right:
+        if (this->_caretPos < current.getSize())
+        {
+            ++this->_caretPos;
+            this->moveCaret();
+            this->_caret.setVisible(true);
+        }
+        break;
+
+    case sf::Keyboard::Key::Backspace:
+        this->removeCharacterBeforeCaret();
+        this->moveCaret();
+        this->_caret.setVisible(true);
+        break;
+
+    case sf::Keyboard::Key::Delete:
+        this->removeCharacterAtCaret();
+        this->moveCaret();
+        this->_caret.setVisible(true);
+        break;
+
+    default:
+        break;
     }
 }
 
@@ -127,19 +242,24 @@ void inputBox::inputCharacter(char32_t &codeCharacter)
         return;
     }
 
-    sf::String futureTextString = this->_inputText + static_cast<char>(codeCharacter);
+    sf::String current = toSfString(this->_inputText);
+    if (this->_caretPos > current.getSize())
+        this->_caretPos = current.getSize();
+
+    sf::String futureStr = current;
+    futureStr.insert(this->_caretPos, codeCharacter);
 
     sf::Text futureText = this->_text;
-    futureText.setString(futureTextString);
+    futureText.setString(futureStr);
 
-    const auto boxBorder = this->getBoxBorder();
-    float maxAllowedWidth = boxBorder.size.x - 10.f;
-
-    float futureTextWidth = futureText.getLocalBounds().size.x;
-    if (futureTextWidth < maxAllowedWidth)
+    const float maxAllowedWidth = this->getBoxBorder().size.x - 10.f;
+    if (futureText.getLocalBounds().size.x < maxAllowedWidth)
     {
-        this->_inputText += static_cast<char>(codeCharacter);
-        this->_text.setString(this->_inputText);
+        current = futureStr;
+        ++this->_caretPos;
+        const auto utf8 = current.toUtf8();
+        this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
+        this->_text.setString(current);
     }
 }
 
@@ -151,6 +271,20 @@ void inputBox::handleTextEntered(const sf::Event::TextEntered &textEntered)
     this->moveCaret();
 }
 
+void inputBox::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
+{
+    if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
+    {
+        if (mouse->button == sf::Mouse::Button::Left && this->getBoxBorder().contains(window.mapPixelToCoords(mouse->position)))
+        {
+            this->setFocus(true);
+            handleMouseClick(window.mapPixelToCoords(mouse->position));
+            return;
+        }
+    }
+    handleEvent(event);
+}
+
 void inputBox::handleEvent(const sf::Event &event)
 {
     if (!this->_isFocused)
@@ -158,14 +292,12 @@ void inputBox::handleEvent(const sf::Event &event)
         return;
     }
 
-    if (event.is<sf::Event::KeyPressed>())
+    if (const auto *key = event.getIf<sf::Event::KeyPressed>())
     {
-        const auto code = event.getIf<sf::Event::KeyPressed>()->code;
-        this->handleKeyPressed(code);
+        this->handleKeyPressed(key->code);
     }
-    else if (event.is<sf::Event::TextEntered>())
+    else if (const auto *textEntered = event.getIf<sf::Event::TextEntered>())
     {
-        const auto &textEntered = event.getIf<sf::Event::TextEntered>();
         this->handleTextEntered(*textEntered);
     }
 }

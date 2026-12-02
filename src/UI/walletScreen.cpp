@@ -16,38 +16,38 @@
 
 namespace
 {
-sf::String utf8(const std::string &value)
-{
-    return sf::String::fromUtf8(value.begin(), value.end());
-}
-
-std::string moneyString(double value)
-{
-    std::ostringstream stream;
-    stream << std::fixed << std::setprecision(2) << value << " BYN";
-    return stream.str();
-}
-
-bool parseAmount(std::string value, double &amount)
-{
-    value.erase(std::remove_if(value.begin(), value.end(), [](unsigned char ch) {
-        return std::isspace(ch) != 0;
-    }), value.end());
-    std::replace(value.begin(), value.end(), ',', '.');
-    if (value.empty())
-        return false;
-
-    std::size_t consumed = 0;
-    try
+    sf::String utf8(const std::string &value)
     {
-        amount = std::stod(value, &consumed);
+        return sf::String::fromUtf8(value.begin(), value.end());
     }
-    catch (...)
+
+    std::string moneyString(double value)
     {
-        return false;
+        std::ostringstream stream;
+        stream << std::fixed << std::setprecision(2) << value << " BYN";
+        return stream.str();
     }
-    return consumed == value.size() && std::isfinite(amount) && amount >= 0.01 && amount <= 10000.0;
-}
+
+    bool parseAmount(std::string value, double &amount)
+    {
+        value.erase(std::remove_if(value.begin(), value.end(), [](unsigned char ch)
+                                   { return std::isspace(ch) != 0; }),
+                    value.end());
+        std::replace(value.begin(), value.end(), ',', '.');
+        if (value.empty())
+            return false;
+
+        std::size_t consumed = 0;
+        try
+        {
+            amount = std::stod(value, &consumed);
+        }
+        catch (...)
+        {
+            return false;
+        }
+        return consumed == value.size() && std::isfinite(amount) && amount >= 0.01 && amount <= 10000.0;
+    }
 }
 
 walletScreen::walletScreen(referenceSwitch &refSwitch, const sf::Font &font)
@@ -252,11 +252,11 @@ void walletScreen::draw(sf::RenderWindow &window) const
 
     auto largeCircle = _decorCircleLarge;
     largeCircle.setFillColor(colors.accentSoft);
-    largeCircle.setPosition({592.f, 306.f});
+    largeCircle.setPosition({565.f, 336.f});
     window.draw(largeCircle);
     auto smallCircle = _decorCircleSmall;
     smallCircle.setFillColor(colors.accent);
-    smallCircle.setPosition({642.f, 250.f});
+    smallCircle.setPosition({628.f, 265.f});
     window.draw(smallCircle);
 
     auto topUpHeading = _topUpHeading;
@@ -325,8 +325,8 @@ void walletScreen::handleEvent(const sf::Event &event, const sf::RenderWindow &w
             if (static_cast<int>(i) == _selectedAmount)
                 continue;
             _amountChips[i].setFillColor(_amountChips[i].getGlobalBounds().contains(point)
-                ? uiTheme::palette(_referenceSwitch.isDarkTheme()).accentSoft
-                : uiTheme::palette(_referenceSwitch.isDarkTheme()).cardRaised);
+                                             ? uiTheme::palette(_referenceSwitch.isDarkTheme()).accentSoft
+                                             : uiTheme::palette(_referenceSwitch.isDarkTheme()).cardRaised);
         }
     }
 

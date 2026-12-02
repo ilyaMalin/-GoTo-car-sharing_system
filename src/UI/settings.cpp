@@ -77,10 +77,10 @@ settings::settings(referenceSwitch &refSwitch, const sf::Font &font)
     _accountHeading.setPosition({112.f, 695.f});
     _accountInfo.setPosition({112.f, 733.f});
     _phoneLabel.setPosition({112.f, 780.f});
-    _emailLabel.setPosition({112.f, 840.f});
+    _emailLabel.setPosition({112.f, 842.f});
 
-    _phoneInput = std::make_unique<inputBox>(sf::Vector2f{390.f, 48.f}, sf::Vector2f{290.f, 765.f}, font);
-    _emailInput = std::make_unique<inputBox>(sf::Vector2f{390.f, 48.f}, sf::Vector2f{290.f, 825.f}, font);
+    _phoneInput = std::make_unique<inputBox>(sf::Vector2f{330.f, 48.f}, sf::Vector2f{380.f, 755.f}, font);
+    _emailInput = std::make_unique<inputBox>(sf::Vector2f{440.f, 48.f}, sf::Vector2f{270.f, 825.f}, font);
 
     addButton(font, "Save contact details", 18, {465.f, 890.f}, {220.f, 50.f}, STATEWIN::SETTINGS);
     addButton(font, "Back to profile", 22, {80.f, 990.f}, {640.f, 60.f}, STATEWIN::PROFILE);
@@ -315,7 +315,7 @@ void settings::handleButtonAction(STATEWIN target)
     }
     if (target == STATEWIN::PROFILE)
     {
-        _loadedUserId = -1; // Discard unsaved edits when leaving Settings.
+        _loadedUserId = -1;
         loadContactFields();
     }
     display::handleButtonAction(target);

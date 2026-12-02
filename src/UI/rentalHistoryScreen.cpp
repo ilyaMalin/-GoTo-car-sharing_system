@@ -13,31 +13,31 @@
 
 namespace
 {
-sf::String utf8(const std::string &value)
-{
-    return sf::String::fromUtf8(value.begin(), value.end());
-}
+    sf::String utf8(const std::string &value)
+    {
+        return sf::String::fromUtf8(value.begin(), value.end());
+    }
 
-std::string formatMoney(double value)
-{
-    std::ostringstream stream;
-    stream << std::fixed << std::setprecision(2) << value << " BYN";
-    return stream.str();
-}
+    std::string formatMoney(double value)
+    {
+        std::ostringstream stream;
+        stream << std::fixed << std::setprecision(2) << value << " BYN";
+        return stream.str();
+    }
 
-std::string formatDate(std::time_t timestamp)
-{
-    if (timestamp <= 0)
-        return "—";
+    std::string formatDate(std::time_t timestamp)
+    {
+        if (timestamp <= 0)
+            return "—";
 
-    const std::tm *local = std::localtime(&timestamp);
-    if (!local)
-        return "—";
+        const std::tm *local = std::localtime(&timestamp);
+        if (!local)
+            return "—";
 
-    std::ostringstream stream;
-    stream << std::put_time(local, "%d.%m.%Y  %H:%M");
-    return stream.str();
-}
+        std::ostringstream stream;
+        stream << std::put_time(local, "%d.%m.%Y  %H:%M");
+        return stream.str();
+    }
 }
 
 rentalHistoryScreen::RentalRow::RentalRow(const sf::Font &font)
@@ -169,11 +169,18 @@ void rentalHistoryScreen::refreshRows()
     for (std::size_t i = 0; i < _rows.size(); ++i)
     {
         const std::size_t recordIndex = _page * RowsPerPage + i;
+        RentalRow &row = _rows[i];
         if (recordIndex >= _records.size())
+        {
+            row.vehicle.setString("");
+            row.dates.setString("");
+            row.cost.setString("");
+            row.status.setString("");
+            row.active = false;
             continue;
+        }
 
         const RentalRecord &record = _records[recordIndex];
-        RentalRow &row = _rows[i];
         row.active = record.active();
         row.vehicle.setString(utf8(localizedText(_referenceSwitch.language(), "Vehicle #") + std::to_string(record.vehicleId)));
 
@@ -213,12 +220,14 @@ void rentalHistoryScreen::draw(sf::RenderWindow &window) const
 {
     const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
 
-    auto drawText = [&](const sf::Text &source, sf::Color color) {
+    auto drawText = [&](const sf::Text &source, sf::Color color)
+    {
         auto text = source;
         text.setFillColor(color);
         window.draw(text);
     };
-    auto drawCard = [&](const roundedRectangle &source) {
+    auto drawCard = [&](const roundedRectangle &source)
+    {
         auto card = source;
         card.setFillColor(colors.card);
         card.setOutlineThickness(1.4f);
@@ -302,9 +311,11 @@ void rentalHistoryScreen::handleEvent(const sf::Event &event, const sf::RenderWi
         const sf::Vector2f point = window.mapPixelToCoords(mouseMove->position);
         const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
         _previousButton.setFillColor(_previousButton.getGlobalBounds().contains(point)
-            ? colors.accentSoft : colors.cardRaised);
+                                         ? colors.accentSoft
+                                         : colors.cardRaised);
         _nextButton.setFillColor(_nextButton.getGlobalBounds().contains(point)
-            ? colors.accentSoft : colors.cardRaised);
+                                     ? colors.accentSoft
+                                     : colors.cardRaised);
     }
 
     if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())

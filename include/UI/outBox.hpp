@@ -63,9 +63,12 @@ private:
     void updateLayout(float);
     static std::string wrapUtf8(const std::string &, std::size_t);
 
+    bool _darkTheme = false;
+
 public:
     explicit outBox(const sf::Font &, sf::Vector2f = {800.f, 1200.f}, sf::Vector2f = {540.f, 118.f});
 
+    void setDarkTheme(bool dark) { _darkTheme = dark; }
     void setLanguage(const std::string &language) { _language = language; }
     void show(const std::string &, NotifyType = NotifyType::Error, float = 3.5f, float = 0.45f);
 
