@@ -16,9 +16,8 @@ mapEntryScreen::mapEntryScreen(referenceSwitch &refSwitch, const sf::Font &font)
       _mapDescription(font, "Explore the area and see available cars\nright where they are parked.", 19),
       _mapStatus(font, "IN DEVELOPMENT", 15),
       _addressHeading(font, "Search by address", 30),
-      _addressDescription(font, "Enter a pickup address and discover cars\navailable within a 500 m radius.", 19),
-      _radiusValue(font, "500 m radius", 21),
-      _comingSoon(font, "COMING SOON", 15),
+      _addressDescription(font, "Enter a pickup address and discover cars\navailable within a 200 m radius.", 19),
+      _radiusValue(font, "200 m radius", 21),
       _miniMapBg({220.f, 220.f}, 18.f),
       _roadOne({218.f, 10.f}),
       _roadTwo({218.f, 10.f}),
@@ -61,8 +60,9 @@ mapEntryScreen::mapEntryScreen(referenceSwitch &refSwitch, const sf::Font &font)
     _addressDescription.setPosition({112.f, 688.f});
     _addressBadge.setPosition({112.f, 790.f});
     _radiusValue.setPosition({132.f, 798.f});
-    _comingSoon.setPosition({520.f, 800.f});
 
+    addButton(font, "Open interactive map", 18, {112.f, 458.f}, {280.f, 54.f}, STATEWIN::INTERACTIVE_MAP);
+    addButton(font, "Search cars", 19, {462.f, 775.f}, {226.f, 56.f}, STATEWIN::ADDRESS_SEARCH);
     addButton(font, "Back to profile", 22, {80.f, 1010.f}, {640.f, 60.f}, STATEWIN::PROFILE);
     applyLanguage();
 }
@@ -74,11 +74,10 @@ void mapEntryScreen::applyLanguage()
     _subtitle.setString(localizedString(language, "Choose how you want to discover available cars"));
     _mapHeading.setString(localizedString(language, "Interactive map"));
     _mapDescription.setString(localizedString(language, "Explore the area and see available cars\nright where they are parked."));
-    _mapStatus.setString(localizedString(language, "IN DEVELOPMENT"));
+    _mapStatus.setString(localizedString(language, "Cars on the map"));
     _addressHeading.setString(localizedString(language, "Search by address"));
     _addressDescription.setString(localizedString(language, "Enter a pickup address and discover cars\navailable within a 200 m radius."));
     _radiusValue.setString(localizedString(language, "200 m radius"));
-    _comingSoon.setString(localizedString(language, "COMING SOON"));
     _screenLanguage = language;
 }
 
@@ -108,11 +107,6 @@ void mapEntryScreen::draw(sf::RenderWindow &window) const
 
     drawText(_mapHeading, colors.text);
     drawText(_mapDescription, colors.muted);
-    auto mapBadge = _mapBadge;
-    mapBadge.setFillColor(colors.accentSoft);
-    mapBadge.setOutlineThickness(0.f);
-    window.draw(mapBadge);
-    drawText(_mapStatus, colors.accent);
 
     auto miniMap = _miniMapBg;
     miniMap.setFillColor(_referenceSwitch.isDarkTheme() ? sf::Color{24, 33, 46, 255} : sf::Color{232, 239, 247, 255});
@@ -143,7 +137,6 @@ void mapEntryScreen::draw(sf::RenderWindow &window) const
     addressBadge.setOutlineThickness(0.f);
     window.draw(addressBadge);
     drawText(_radiusValue, colors.accent);
-    drawText(_comingSoon, colors.muted);
 
     drawButtons(window);
 }

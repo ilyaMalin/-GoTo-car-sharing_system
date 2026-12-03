@@ -34,7 +34,7 @@ int main()
 
     const sf::Vector2f inputSize{400.f, 60.f};
     const sf::Vector2f inputPosition{200.f, 400.f};
-    referenceSwitch screenManager(auth, font, inputSize, inputPosition);
+    referenceSwitch screenManager(auth, users, rentals, font, inputSize, inputPosition);
 
     sf::View uiView(sf::FloatRect({0.f, 0.f}, {800.f, 1200.f}));
     updateView(window, uiView);

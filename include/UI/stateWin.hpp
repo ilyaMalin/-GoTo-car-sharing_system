@@ -11,7 +11,9 @@ enum class STATEWIN
     SETTINGS = 6,
     DRIVER_LICENSE = 7,
     WALLET = 8,
-    RENTAL_HISTORY = 9
+    RENTAL_HISTORY = 9,
+    ADDRESS_SEARCH = 10,
+    INTERACTIVE_MAP = 11
 };
 
 #endif

@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
-find_package(SFML 3.1 COMPONENTS Graphics Window System CONFIG QUIET)
+find_package(SFML 3.1 COMPONENTS Graphics Window System Network CONFIG QUIET)
 
 if(NOT SFML_FOUND)
     FetchContent_Declare(
@@ -54,5 +54,6 @@ target_link_libraries(GoTo PRIVATE
     SFML::Graphics
     SFML::Window
     SFML::System
+    SFML::Network
     SQLite3::SQLite3
 )

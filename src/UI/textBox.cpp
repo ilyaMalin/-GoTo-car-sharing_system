@@ -17,3 +17,8 @@ void textBox::setString(const std::string &text)
     _text.setString(
         sf::String::fromUtf8(text.begin(), text.end()));
 }
+
+void textBox::setString(const sf::String &text)
+{
+    _text.setString(text);
+}

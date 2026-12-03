@@ -6,9 +6,6 @@
 #include <SFML/Window/Event.hpp>
 #include <string>
 
-#define FIRSTINVALIDCHAR 32
-#define LASTINVALIDCHAR 127
-
 class inputBox : public box
 {
 private:

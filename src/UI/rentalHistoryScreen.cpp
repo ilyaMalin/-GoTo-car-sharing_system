@@ -28,11 +28,11 @@ namespace
     std::string formatDate(std::time_t timestamp)
     {
         if (timestamp <= 0)
-            return "—";
+            return "-";
 
         const std::tm *local = std::localtime(&timestamp);
         if (!local)
-            return "—";
+            return "-";
 
         std::ostringstream stream;
         stream << std::put_time(local, "%d.%m.%Y  %H:%M");
@@ -188,9 +188,9 @@ void rentalHistoryScreen::refreshRows()
         if (record.active())
             dateLine += "   ·   " + localizedText(_referenceSwitch.language(), "In progress");
         else
-            dateLine += "   —   " + formatDate(record.end);
+            dateLine += "   -   " + formatDate(record.end);
         row.dates.setString(utf8(dateLine));
-        row.cost.setString(record.active() ? "—" : utf8(formatMoney(record.cost)));
+        row.cost.setString(record.active() ? "-" : utf8(formatMoney(record.cost)));
         row.status.setString(localizedString(_referenceSwitch.language(), record.active() ? "In progress" : "Completed"));
         const auto statusBounds = row.status.getLocalBounds();
         row.status.setPosition({568.f + (124.f - statusBounds.size.x) / 2.f - statusBounds.position.x,

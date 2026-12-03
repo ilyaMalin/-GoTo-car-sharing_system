@@ -237,7 +237,12 @@ void inputBox::handleKeyPressed(const sf::Keyboard::Key &key)
 
 void inputBox::inputCharacter(char32_t &codeCharacter)
 {
-    if (codeCharacter <= FIRSTINVALIDCHAR || codeCharacter >= LASTINVALIDCHAR)
+    // Accept printable Unicode characters (including Cyrillic addresses),
+    // while rejecting control characters and invalid Unicode scalar values.
+    if (codeCharacter < 0x20 ||
+        (codeCharacter >= 0x7F && codeCharacter <= 0x9F) ||
+        (codeCharacter >= 0xD800 && codeCharacter <= 0xDFFF) ||
+        codeCharacter > 0x10FFFF)
     {
         return;
     }

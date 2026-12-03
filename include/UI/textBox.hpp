@@ -18,6 +18,7 @@ public:
     void draw(sf::RenderWindow &) const;
     void setColor(sf::Color color) { _text.setFillColor(color); }
     void setString(const std::string &text);
+    void setString(const sf::String &text);
 };
 
 #endif

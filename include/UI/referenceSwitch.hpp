@@ -9,8 +9,12 @@
 #include "outBox.hpp"
 #include <memory>
 #include <string>
+#include <unordered_set>
 
 class AuthService;
+class TableRental;
+class TableUser;
+struct VehicleSearchSnapshot;
 class signUp;
 class signIn;
 class profile;
@@ -19,12 +23,20 @@ class driverLicenseScreen;
 class walletScreen;
 class rentalHistoryScreen;
 class mapEntryScreen;
+class addressSearchScreen;
+class interactiveMapScreen;
 
 class referenceSwitch
 {
 private:
     STATEWIN _state = STATEWIN::SIGNIN;
     AuthService &_authService;
+    TableRental &_rentals;
+    TableUser &_users;
+    std::unordered_set<int> _rentedVehicleIds;
+    double _mapCenterLatitude = 53.9006;
+    double _mapCenterLongitude = 27.5665;
+    bool _hasMapCenter = false;
     std::unique_ptr<User> _currentUser;
     std::string _language = "ru";
 
@@ -36,11 +48,13 @@ private:
     std::unique_ptr<walletScreen> _walletScreen;
     std::unique_ptr<rentalHistoryScreen> _rentalHistoryScreen;
     std::unique_ptr<mapEntryScreen> _mapEntryScreen;
+    std::unique_ptr<addressSearchScreen> _addressSearchScreen;
+    std::unique_ptr<interactiveMapScreen> _interactiveMapScreen;
 
     outBox _notifyBox;
 
 public:
-    referenceSwitch(AuthService &, const sf::Font &, sf::Vector2f, sf::Vector2f);
+    referenceSwitch(AuthService &, TableUser &, TableRental &, const sf::Font &, sf::Vector2f, sf::Vector2f);
     ~referenceSwitch();
 
     AuthService &auth() { return _authService; }
@@ -50,6 +64,15 @@ public:
     const std::string &language() const { return _currentUser ? _currentUser->settings().language : _language; }
 
     bool saveCurrentUser();
+    bool startRental(const VehicleSearchSnapshot &vehicle);
+    bool finishCurrentRental(double hourlyRate);
+    bool isVehicleRented(int vehicleId) const;
+    void refreshVehicleReservations();
+
+    void setMapCenter(double latitude, double longitude);
+    bool hasMapCenter() const { return _hasMapCenter; }
+    double mapCenterLatitude() const { return _mapCenterLatitude; }
+    double mapCenterLongitude() const { return _mapCenterLongitude; }
     bool isDarkTheme() const;
     sf::Color backgroundColor() const;
 

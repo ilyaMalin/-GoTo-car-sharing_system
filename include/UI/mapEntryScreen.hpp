@@ -22,7 +22,6 @@ private:
     sf::Text _addressHeading;
     sf::Text _addressDescription;
     sf::Text _radiusValue;
-    sf::Text _comingSoon;
     sf::RectangleShape _roadOne;
     sf::RectangleShape _roadTwo;
     sf::RectangleShape _roadThree;
