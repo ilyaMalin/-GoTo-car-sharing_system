@@ -57,3 +57,51 @@ target_link_libraries(GoTo PRIVATE
     SFML::Network
     SQLite3::SQLite3
 )
+include(CTest)
+
+if(BUILD_TESTING)
+    file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/*.cpp"
+    )
+
+    set(TEST_APP_SOURCES ${SOURCES})
+    list(FILTER TEST_APP_SOURCES EXCLUDE REGEX "/main\\.cpp$")
+
+    foreach(TEST_SOURCE IN LISTS TEST_SOURCES)
+
+        get_filename_component(TEST_NAME "${TEST_SOURCE}" NAME_WE)
+
+        add_executable(${TEST_NAME}
+            "${TEST_SOURCE}"
+            ${TEST_APP_SOURCES}
+        )
+
+        target_include_directories(${TEST_NAME} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/include/UI
+            ${CMAKE_CURRENT_SOURCE_DIR}/include/user
+            ${CMAKE_CURRENT_SOURCE_DIR}/include/db
+        )
+
+        target_link_libraries(${TEST_NAME} PRIVATE
+            SFML::Graphics
+            SFML::Window
+            SFML::System
+            SFML::Network
+            SQLite3::SQLite3
+        )
+        
+        if(MSVC)
+            target_compile_options(${TEST_NAME} PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${TEST_NAME} PRIVATE -UNDEBUG)
+        endif()
+
+        add_test(
+            NAME ${TEST_NAME}
+            COMMAND ${TEST_NAME}
+        )
+
+    endforeach()
+
+endif()
