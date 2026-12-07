@@ -3,41 +3,57 @@
 
 #include "box.hpp"
 #include "caret.hpp"
+#include "roundedRectangle.hpp"
+#include <SFML/Graphics/Text.hpp>
+#include <SFML/System/String.hpp>
 #include <SFML/Window/Event.hpp>
+#include <cstddef>
 #include <string>
 
 class inputBox : public box
 {
 private:
     caret _caret;
-    size_t _caretPos = 0;
+    std::size_t _caretPos = 0; // UTF-32 codepoint index
+    std::size_t _scrollOffset = 0;
     std::string _inputText;
+    sf::String _placeholder;
     bool _isFocused = false;
     bool _darkTheme = false;
-    unsigned int _baseCharacterSize = 0;
+    bool _masked = false;
+    bool _revealed = false;
+    bool _showMaskToggle = false;
+    std::string _language = "ru";
+    unsigned int _fontSize = 17;
 
-    void updateTextScale(const sf::String &);
-    void handleKeyPressed(const sf::Keyboard::Key &);
-    void handleTextEntered(const sf::Event::TextEntered &);
-    void handleMouseClick(sf::Vector2f);
-    float caretXForIndex(std::size_t) const;
+    sf::FloatRect toggleBounds() const;
+    sf::String displayString() const;
+    void syncVisibleText();
+    float caretXForIndex(std::size_t codepointIndex) const;
     void moveCaret();
-    void setColorCaret(sf::Color = sf::Color::Black);
+    void handleKeyPressed(const sf::Event::KeyPressed &key);
+    void handleTextEntered(const sf::Event::TextEntered &text);
+    void handleMouseClick(sf::Vector2f pos);
     void removeCharacterAtCaret();
     void removeCharacterBeforeCaret();
-    void inputCharacter(char32_t &);
+    void insertCodepoint(char32_t codepoint);
 
 public:
-    inputBox(sf::Vector2f, sf::Vector2f, const sf::Font &, sf::Color = sf::Color::Black);
-    void draw(sf::RenderWindow &) const override;
-    void handleEvent(const sf::Event &);
-    void handleEvent(const sf::Event &, const sf::RenderWindow &);
+    inputBox(sf::Vector2f size, sf::Vector2f pos, const sf::Font &font, sf::Color color = sf::Color::Black);
+
+    void draw(sf::RenderWindow &window) const override;
+    void handleEvent(const sf::Event &event);
+    void handleEvent(const sf::Event &event, const sf::RenderWindow &window);
     void setColor();
-    void setTheme(bool);
-    void setFocus(bool);
+    void setTheme(bool dark);
+    void setFocus(bool focus);
+    void setPlaceholder(const sf::String &placeholder);
+    void setMasked(bool masked, bool showToggle = true);
+    void setLanguage(const std::string &language);
+
     sf::FloatRect getBoxBorder() const override;
     const std::string &getText() const;
-    void setText(const std::string &);
+    void setText(const std::string &text);
     bool isFocused() const { return _isFocused; }
 };
 

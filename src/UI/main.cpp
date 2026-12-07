@@ -30,13 +30,14 @@ int main()
         return 1;
     }
 
-    sf::RenderWindow window(sf::VideoMode({600, 800}), "GoTo", sf::Style::Default);
+    sf::RenderWindow window(sf::VideoMode({1100, 820}), "GoTo", sf::Style::Default);
+    window.setFramerateLimit(60);
 
-    const sf::Vector2f inputSize{400.f, 60.f};
-    const sf::Vector2f inputPosition{200.f, 400.f};
+    const sf::Vector2f inputSize{380.f, 48.f};
+    const sf::Vector2f inputPosition{360.f, 340.f};
     referenceSwitch screenManager(auth, users, rentals, font, inputSize, inputPosition);
 
-    sf::View uiView(sf::FloatRect({0.f, 0.f}, {800.f, 1200.f}));
+    sf::View uiView(sf::FloatRect({0.f, 0.f}, {1100.f, 820.f}));
     updateView(window, uiView);
 
     while (window.isOpen())

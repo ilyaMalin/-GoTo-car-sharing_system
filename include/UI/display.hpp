@@ -1,54 +1,73 @@
 #ifndef DISPLAY_HPP
 #define DISPLAY_HPP
 
-#include "stateWin.hpp"
-#include "inputBox.hpp"
-#include "textBox.hpp"
 #include "roundedRectangle.hpp"
-#include <SFML/Graphics/RectangleShape.hpp>
+#include "stateWin.hpp"
+#include <SFML/Graphics/Font.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Graphics/Text.hpp>
+#include <SFML/System/Vector2.hpp>
 #include <SFML/Window/Event.hpp>
 #include <string>
 #include <vector>
 
 class referenceSwitch;
 
+enum class ButtonStyle
+{
+    Primary,
+    Secondary,
+    Danger,
+    Ghost
+};
+
 class display
 {
 protected:
+    struct ButtonItem
+    {
+        roundedRectangle shape;
+        sf::Text label;
+        STATEWIN target;
+        std::string key;
+        ButtonStyle style = ButtonStyle::Primary;
+    };
+
+    struct ReferenceItem
+    {
+        sf::Text label;
+        STATEWIN target;
+        std::string key;
+    };
+
     referenceSwitch &_referenceSwitch;
-
-    std::vector<sf::Text> _references;
-    std::vector<STATEWIN> _referenceTargets;
-    std::vector<std::string> _referenceKeys;
-
-    std::vector<roundedRectangle> _buttons;
-    std::vector<sf::Text> _buttonTexts;
-    std::vector<STATEWIN> _buttonTargets;
-    std::vector<std::string> _buttonKeys;
+    std::vector<ButtonItem> _buttons;
+    std::vector<ReferenceItem> _references;
     std::string _activeLanguage;
 
-    sf::Color _defaultColor{80, 80, 80};
-    sf::Color _hoverColor{30, 144, 255};
-    sf::Color _buttonColor{30, 144, 255};
-    sf::Color _buttonHoverColor{20, 110, 210};
-    sf::Color _buttonTextColor{255, 255, 255};
-
     void syncLanguage();
-    void drawReferences(sf::RenderWindow &) const;
-    bool handleReferencesEvent(const sf::Event &, const sf::RenderWindow &);
-    void drawButtons(sf::RenderWindow &) const;
-    bool handleButtonsEvent(const sf::Event &, const sf::RenderWindow &);
+    void drawReferences(sf::RenderWindow &window) const;
+    bool handleReferencesEvent(const sf::Event &event, const sf::RenderWindow &window);
+    void drawButtons(sf::RenderWindow &window) const;
+    bool handleButtonsEvent(const sf::Event &event, const sf::RenderWindow &window);
+
+    void drawSidebar(sf::RenderWindow &window, const sf::Font &font, STATEWIN activeScreen) const;
+    bool handleSidebarEvent(const sf::Event &event, const sf::RenderWindow &window);
+    void drawHeader(sf::RenderWindow &window, const sf::Font &font,
+                    const std::string &titleKey, const std::string &subtitleKey) const;
 
 public:
     explicit display(referenceSwitch &refSwitch) : _referenceSwitch(refSwitch) {}
-    virtual void draw(sf::RenderWindow &) const = 0;
+    virtual void draw(sf::RenderWindow &window) const = 0;
     virtual void update() = 0;
-    virtual void handleEvent(const sf::Event &, const sf::RenderWindow &) = 0;
+    virtual void handleEvent(const sf::Event &event, const sf::RenderWindow &window) = 0;
     virtual ~display() = default;
 
-    void addReference(const sf::Font &, const std::string &, unsigned int, sf::Vector2f, STATEWIN);
-    void addButton(const sf::Font &, const std::string &, unsigned int, sf::Vector2f, sf::Vector2f, STATEWIN);
+    void addReference(const sf::Font &font, const std::string &key, unsigned int charSize,
+                      sf::Vector2f position, STATEWIN target);
+    void addButton(const sf::Font &font, const std::string &key, unsigned int charSize,
+                   sf::Vector2f position, sf::Vector2f size, STATEWIN target,
+                   ButtonStyle style = ButtonStyle::Primary);
     virtual void handleButtonAction(STATEWIN target);
 };
 

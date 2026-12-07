@@ -1,9 +1,12 @@
 #include "interactiveMapScreen.hpp"
-
 #include "Localization.hpp"
 #include "UiTheme.hpp"
 #include "referenceSwitch.hpp"
 
+#include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Graphics/RectangleShape.hpp>
+#include <SFML/Graphics/Sprite.hpp>
+#include <SFML/Graphics/View.hpp>
 #include <SFML/Network/Http.hpp>
 #include <SFML/System/Time.hpp>
 #include <SFML/Window/Keyboard.hpp>
@@ -14,402 +17,340 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
-#include <future>
-#include <iterator>
-#include <limits>
+#include <ctime>
+#include <iomanip>
 #include <sstream>
 #include <utility>
 
 namespace
 {
-    constexpr double Pi = 3.14159265358979323846;
-    constexpr double MaxMercatorLatitude = 85.05112878;
-    constexpr double TileWorldSize = 256.0;
+constexpr double Pi = 3.14159265358979323846;
 
-    sf::String utf8(const std::string &value)
-    {
-        return sf::String::fromUtf8(value.begin(), value.end());
-    }
-
-    double toRadians(double degrees)
-    {
-        return degrees * Pi / 180.0;
-    }
-
-    struct WorldPoint
-    {
-        double x = 0.0;
-        double y = 0.0;
-    };
-
-    WorldPoint geographicToWorld(double latitude, double longitude, int zoom)
-    {
-        const double mapSize = TileWorldSize * static_cast<double>(1 << zoom);
-        const double lat = std::clamp(latitude, -MaxMercatorLatitude, MaxMercatorLatitude);
-        const double sinLat = std::sin(toRadians(lat));
-        const double x = (longitude + 180.0) / 360.0 * mapSize;
-        const double y = (0.5 - std::log((1.0 + sinLat) / (1.0 - sinLat)) / (4.0 * Pi)) * mapSize;
-        return {x, y};
-    }
-
-    void worldToGeographic(double worldX, double worldY, int zoom, double &latitude, double &longitude)
-    {
-        const double mapSize = TileWorldSize * static_cast<double>(1 << zoom);
-        const double x = std::fmod(std::fmod(worldX, mapSize) + mapSize, mapSize);
-        const double y = std::clamp(worldY, 0.0, mapSize);
-        longitude = x / mapSize * 360.0 - 180.0;
-        const double n = Pi - 2.0 * Pi * y / mapSize;
-        latitude = 180.0 / Pi * std::atan(std::sinh(n));
-    }
-
-    std::string tileKey(int zoom, int x, int y)
-    {
-        return std::to_string(zoom) + "/" + std::to_string(x) + "/" + std::to_string(y);
-    }
-
-    std::string urlEncode(const std::string &value)
-    {
-        static constexpr char hex[] = "0123456789ABCDEF";
-        std::string encoded;
-        encoded.reserve(value.size() * 3);
-        for (unsigned char c : value)
-        {
-            const bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                              (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
-            if (safe)
-                encoded.push_back(static_cast<char>(c));
-            else
-            {
-                encoded.push_back('%');
-                encoded.push_back(hex[c >> 4]);
-                encoded.push_back(hex[c & 0x0F]);
-            }
-        }
-        return encoded;
-    }
-
-    std::vector<interactiveMapScreen::TileCoordinate> makeTileBatch(
-        const std::vector<interactiveMapScreen::TileCoordinate> &coordinates,
-        std::size_t worker,
-        std::size_t workerCount)
-    {
-        std::vector<interactiveMapScreen::TileCoordinate> batch;
-        for (std::size_t i = worker; i < coordinates.size(); i += workerCount)
-            batch.push_back(coordinates[i]);
-        return batch;
-    }
-
-    std::vector<interactiveMapScreen::DownloadedTile> downloadTileBatch(
-        const std::vector<interactiveMapScreen::TileCoordinate> &coordinates,
-        const std::string &apiKey)
-    {
-        std::vector<interactiveMapScreen::DownloadedTile> result;
-        sf::Http http("https://api.maptiler.com");
-
-        for (const auto &coordinate : coordinates)
-        {
-            const std::string path = "/maps/streets-v4/256/" +
-                                     std::to_string(coordinate.zoom) + "/" +
-                                     std::to_string(coordinate.x) + "/" +
-                                     std::to_string(coordinate.y) + ".png?key=" + urlEncode(apiKey);
-
-            sf::Http::Request request(path);
-            request.setField("Accept", "image/png");
-            request.setField("User-Agent", "GoTo-CarSharing/1.0");
-            const sf::Http::Response response = http.sendRequest(request, sf::seconds(8.f));
-            const auto status = static_cast<unsigned int>(response.getStatus());
-            if (status >= 200 && status < 300 && !response.getBody().empty())
-                result.push_back({coordinate, response.getBody()});
-        }
-        return result;
-    }
-
-    std::vector<interactiveMapScreen::DownloadedTile> downloadTilesParallel(
-        const std::vector<interactiveMapScreen::TileCoordinate> &coordinates,
-        const std::string &apiKey)
-    {
-        constexpr std::size_t WorkerCount = 4;
-        std::vector<std::future<std::vector<interactiveMapScreen::DownloadedTile>>> workers;
-        workers.reserve(WorkerCount);
-
-        for (std::size_t worker = 0; worker < WorkerCount; ++worker)
-        {
-            auto batch = makeTileBatch(coordinates, worker, WorkerCount);
-            workers.push_back(std::async(std::launch::async,
-                                         [batch = std::move(batch), apiKey]()
-                                         {
-                                             return downloadTileBatch(batch, apiKey);
-                                         }));
-        }
-
-        std::vector<interactiveMapScreen::DownloadedTile> all;
-        for (auto &worker : workers)
-        {
-            auto part = worker.get();
-            all.insert(all.end(), std::make_move_iterator(part.begin()), std::make_move_iterator(part.end()));
-        }
-        return all;
-    }
-
-    void centerText(sf::Text &text, const sf::FloatRect &bounds)
-    {
-        const auto textBounds = text.getLocalBounds();
-        text.setPosition({bounds.position.x + (bounds.size.x - textBounds.size.x) / 2.f - textBounds.position.x,
-                          bounds.position.y + (bounds.size.y - textBounds.size.y) / 2.f - textBounds.position.y});
-    }
-
-    float distanceSquared(sf::Vector2f left, sf::Vector2f right)
-    {
-        const float dx = left.x - right.x;
-        const float dy = left.y - right.y;
-        return dx * dx + dy * dy;
-    }
+std::string trim(const std::string &value)
+{
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
 }
+
+double clampLatitude(double lat)
+{
+    return std::clamp(lat, -85.05112878, 85.05112878);
+}
+
+double wrapLongitude(double lon)
+{
+    while (lon < -180.0) lon += 360.0;
+    while (lon >= 180.0) lon -= 360.0;
+    return lon;
+}
+
+void latLonToWorldPixels(double latitude, double longitude, int zoom, double &outX, double &outY)
+{
+    const double latRad = clampLatitude(latitude) * Pi / 180.0;
+    const double n = std::pow(2.0, zoom);
+    const double mapSize = n * 256.0;
+    outX = (wrapLongitude(longitude) + 180.0) / 360.0 * mapSize;
+    outY = (1.0 - std::log(std::tan(latRad) + 1.0 / std::cos(latRad)) / Pi) * 0.5 * mapSize;
+}
+
+void worldPixelsToLatLon(double x, double y, int zoom, double &outLat, double &outLon)
+{
+    const double n = std::pow(2.0, zoom);
+    const double mapSize = n * 256.0;
+    outLon = wrapLongitude(x / mapSize * 360.0 - 180.0);
+    const double mercN = Pi - 2.0 * Pi * std::clamp(y, 0.0, mapSize) / mapSize;
+    outLat = clampLatitude(180.0 / Pi * std::atan(std::sinh(mercN)));
+}
+
+std::string tileKey(int zoom, int x, int y)
+{
+    return std::to_string(zoom) + "/" + std::to_string(x) + "/" + std::to_string(y);
+}
+
+std::string urlEncode(const std::string &value)
+{
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string encoded;
+    encoded.reserve(value.size() * 3);
+    for (unsigned char c : value)
+    {
+        const bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+        if (safe)
+            encoded.push_back(static_cast<char>(c));
+        else
+        {
+            encoded.push_back('%');
+            encoded.push_back(hex[c >> 4]);
+            encoded.push_back(hex[c & 0x0F]);
+        }
+    }
+    return encoded;
+}
+
+std::vector<interactiveMapScreen::TileCoordinate> makeTileBatch(
+    const std::vector<interactiveMapScreen::TileCoordinate> &coords,
+    std::size_t worker,
+    std::size_t workerCount)
+{
+    std::vector<interactiveMapScreen::TileCoordinate> batch;
+    for (std::size_t i = worker; i < coords.size(); i += workerCount)
+        batch.push_back(coords[i]);
+    return batch;
+}
+
+std::vector<interactiveMapScreen::DownloadedTile> downloadTileBatch(
+    const std::vector<interactiveMapScreen::TileCoordinate> &coords,
+    const std::string &apiKey)
+{
+    std::vector<interactiveMapScreen::DownloadedTile> result;
+    sf::Http http("https://api.maptiler.com");
+
+    for (const auto &c : coords)
+    {
+        const std::string path = "/maps/streets-v4/256/" +
+                                 std::to_string(c.zoom) + "/" +
+                                 std::to_string(c.x) + "/" +
+                                 std::to_string(c.y) + ".png?key=" + urlEncode(apiKey);
+        sf::Http::Request req(path);
+        req.setField("Accept", "image/png");
+        req.setField("User-Agent", "GoTo-CarSharing/1.0");
+        const sf::Http::Response res = http.sendRequest(req, sf::seconds(8.f));
+        const auto status = static_cast<unsigned int>(res.getStatus());
+        if (status >= 200 && status < 300 && !res.getBody().empty())
+            result.push_back({c, res.getBody()});
+    }
+    return result;
+}
+
+sf::FloatRect mapRect()
+{
+    return {{284.f, 108.f}, {780.f, 508.f}};
+}
+
+sf::FloatRect zoomInRect()
+{
+    return {{284.f + 780.f - 54.f, 124.f}, {40.f, 40.f}};
+}
+
+sf::FloatRect zoomOutRect()
+{
+    return {{284.f + 780.f - 54.f, 170.f}, {40.f, 40.f}};
+}
+
+sf::FloatRect recenterRect()
+{
+    return {{284.f + 780.f - 122.f, 566.f}, {108.f, 34.f}};
+}
+
+sf::FloatRect detailsActionRect()
+{
+    return {{284.f + 780.f - 224.f, 686.f}, {200.f, 48.f}};
+}
+} // namespace
 
 interactiveMapScreen::interactiveMapScreen(referenceSwitch &refSwitch, const sf::Font &font)
     : display(refSwitch),
-      _font(font),
-      _title(font, "Explore map", 54),
-      _subtitle(font, "Available cars around you", 21),
-      _mapHint(font, "Drag map with left, middle or right mouse button · wheel to zoom · select a car", 14),
-      _attribution(font, "© MapTiler · © OpenStreetMap contributors", 12),
-      _zoomLabel(font, "16x", 15),
-      _statusText(font, "Loading map tiles...", 18),
-      _mapFrame({MapWidth, MapHeight}, 22.f),
-      _detailsPanel({736.f, 154.f}, 20.f),
-      _zoomInButton({42.f, 42.f}, 12.f),
-      _zoomOutButton({42.f, 42.f}, 12.f),
-      _rentButton({190.f, 54.f}, 14.f),
-      _finishButton({190.f, 54.f}, 14.f),
-      _zoomInText(font, "+", 26),
-      _zoomOutText(font, "-", 26),
-      _vehicleName(font, "", 27),
-      _vehicleMeta(font, "", 17),
-      _vehicleRate(font, "", 20),
-      _actionText(font, "Click a vehicle marker to see details and rent it.", 17),
-      _darkTheme(refSwitch.isDarkTheme()),
-      _screenLanguage(refSwitch.language())
+      _font(font)
 {
-    _title.setPosition({72.f, 36.f});
-    _subtitle.setPosition({76.f, 102.f});
-    _mapFrame.setPosition({MapLeft, MapTop});
-    _mapHint.setPosition({48.f, 888.f});
-    _attribution.setPosition({48.f, 913.f});
-    _statusText.setPosition({52.f, 168.f});
-
-    _zoomInButton.setPosition({706.f, 170.f});
-    _zoomOutButton.setPosition({706.f, 218.f});
-    centerText(_zoomInText, {{706.f, 170.f}, {42.f, 42.f}});
-    centerText(_zoomOutText, {{706.f, 218.f}, {42.f, 42.f}});
-    _zoomLabel.setPosition({706.f, 268.f});
-
-    _detailsPanel.setPosition({32.f, 940.f});
-    _vehicleName.setPosition({58.f, 956.f});
-    _vehicleMeta.setPosition({60.f, 1000.f});
-    _vehicleRate.setPosition({60.f, 1030.f});
-    _actionText.setPosition({60.f, 1060.f});
-    _rentButton.setPosition({548.f, 988.f});
-    _finishButton.setPosition({548.f, 988.f});
-    _rentButton.setOutlineThickness(0.f);
-    _finishButton.setOutlineThickness(0.f);
-
-    addButton(font, "Back to search options", 19, {32.f, 1110.f}, {736.f, 56.f}, STATEWIN::MAP);
-
     const char *key = std::getenv("GOTO_MAPTILER_API_KEY");
-    if (key && *key)
-        _mapApiKey = key;
-    else
-        _mapKeyMissing = true;
+    _mapApiKey = key ? trim(key) : std::string{};
+    _mapKeyMissing = _mapApiKey.empty();
+    if (_mapKeyMissing)
+        _tileStatusKey = "MapTiler API key is missing. Set GOTO_MAPTILER_API_KEY.";
 
-    applyLanguage();
     loadInventory();
-}
-
-void interactiveMapScreen::applyLanguage()
-{
-    const std::string &language = _referenceSwitch.language();
-    _title.setString(localizedString(language, "Explore map"));
-    _subtitle.setString(localizedString(language, "Available cars around you"));
-    _mapHint.setString(localizedString(language, "Drag map with left, middle or right mouse button · wheel to zoom · select a car"));
-    _attribution.setString(localizedString(language, "© MapTiler · © OpenStreetMap contributors"));
-    _statusText.setString(localizedString(language, _mapKeyMissing
-                                                        ? "MapTiler API key is missing. Set GOTO_MAPTILER_API_KEY."
-                                                        : (_tileLoading ? "Loading map tiles..." : _tileStatusKey)));
-    _screenLanguage = language;
-}
-
-void interactiveMapScreen::loadInventory()
-{
-    _vehicles.clear();
-    _inventoryError.clear();
-    _vehicles = loadVehicleSearchInventory(_inventoryError);
+    rebuildVisibleTiles();
 }
 
 void interactiveMapScreen::onEnter()
 {
-    _dragging = false;
     _referenceSwitch.refreshVehicleReservations();
-    // Successful tiles remain cached; clearing this set allows failed requests
-    // (for example a temporary network outage) to be retried on the next visit.
-    _requestedTileKeys.clear();
     loadInventory();
     if (_referenceSwitch.hasMapCenter())
     {
         _centerLatitude = _referenceSwitch.mapCenterLatitude();
         _centerLongitude = _referenceSwitch.mapCenterLongitude();
     }
-    else
+    else if (const auto *active = activeVehicle())
     {
-        const auto firstAvailable = std::find_if(_vehicles.begin(), _vehicles.end(), [](const auto &vehicle)
-                                                 { return vehicle.available; });
-        if (firstAvailable != _vehicles.end())
-        {
-            _centerLatitude = firstAvailable->latitude;
-            _centerLongitude = firstAvailable->longitude;
-        }
-        else
-        {
-            _centerLatitude = 53.9006;
-            _centerLongitude = 27.5665;
-        }
-        _referenceSwitch.setMapCenter(_centerLatitude, _centerLongitude);
+        _centerLatitude = active->latitude;
+        _centerLongitude = active->longitude;
     }
-
-    _selectedVehicleId = -1;
-    _hoveredVehicleId = -1;
     _tilesDirty = true;
-    updateActionPanel();
+    rebuildVisibleTiles();
+    requestMissingTiles();
 }
 
-std::string tileKeyFor(const interactiveMapScreen::TileCoordinate &coordinate)
+void interactiveMapScreen::loadInventory()
 {
-    return tileKey(coordinate.zoom, coordinate.x, coordinate.y);
+    _inventoryError.clear();
+    _vehicles = loadVehicleSearchInventory(_inventoryError);
 }
 
 void interactiveMapScreen::rebuildVisibleTiles()
 {
     _visibleTiles.clear();
-    const WorldPoint center = geographicToWorld(_centerLatitude, _centerLongitude, _zoom);
-    const double left = center.x - MapWidth / 2.0;
-    const double top = center.y - MapHeight / 2.0;
-    const int worldTileCount = 1 << _zoom;
+    double centerX = 0.0, centerY = 0.0;
+    latLonToWorldPixels(_centerLatitude, _centerLongitude, _zoom, centerX, centerY);
 
-    const int minX = static_cast<int>(std::floor(left / TileWorldSize));
-    const int maxX = static_cast<int>(std::floor((left + MapWidth) / TileWorldSize));
-    const int minY = static_cast<int>(std::floor(top / TileWorldSize));
-    const int maxY = static_cast<int>(std::floor((top + MapHeight) / TileWorldSize));
+    const double leftWorld = centerX - MapWidth * 0.5;
+    const double topWorld = centerY - MapHeight * 0.5;
+    const double rightWorld = centerX + MapWidth * 0.5;
+    const double bottomWorld = centerY + MapHeight * 0.5;
 
-    for (int rawY = minY; rawY <= maxY; ++rawY)
+    const int maxTile = (1 << _zoom);
+    const int minTileX = static_cast<int>(std::floor(leftWorld / TileSize));
+    const int maxTileX = static_cast<int>(std::floor(rightWorld / TileSize));
+    const int minTileY = std::max(0, static_cast<int>(std::floor(topWorld / TileSize)));
+    const int maxTileY = std::min(maxTile - 1, static_cast<int>(std::floor(bottomWorld / TileSize)));
+
+    for (int ty = minTileY; ty <= maxTileY; ++ty)
     {
-        if (rawY < 0 || rawY >= worldTileCount)
-            continue;
-        for (int rawX = minX; rawX <= maxX; ++rawX)
+        for (int tx = minTileX; tx <= maxTileX; ++tx)
         {
-            const int wrappedX = ((rawX % worldTileCount) + worldTileCount) % worldTileCount;
-            TileCoordinate request{_zoom, wrappedX, rawY};
-            const float screenX = MapLeft + static_cast<float>(rawX * TileWorldSize - left);
-            const float screenY = MapTop + static_cast<float>(rawY * TileWorldSize - top);
-            _visibleTiles.push_back({request, {screenX, screenY}});
+            const int wrappedX = ((tx % maxTile) + maxTile) % maxTile;
+            const float sx = MapLeft + static_cast<float>(tx * TileSize - leftWorld);
+            const float sy = MapTop + static_cast<float>(ty * TileSize - topWorld);
+            _visibleTiles.push_back({{_zoom, wrappedX, ty}, {sx, sy}});
         }
     }
-    _tilesDirty = false;
 }
 
 void interactiveMapScreen::requestMissingTiles()
 {
-    if (_mapKeyMissing || _tileLoading || _mapApiKey.empty())
+    if (_mapKeyMissing || _tileLoading)
         return;
 
     std::vector<TileCoordinate> missing;
-    for (const auto &visible : _visibleTiles)
+    for (const auto &vt : _visibleTiles)
     {
-        const std::string key = tileKeyFor(visible.request);
-        if (_tileTextures.contains(key) || _requestedTileKeys.contains(key))
-            continue;
-        _requestedTileKeys.insert(key);
-        missing.push_back(visible.request);
+        const std::string key = tileKey(vt.request.zoom, vt.request.x, vt.request.y);
+        if (!_tileTextures.contains(key) && !_requestedTileKeys.contains(key))
+        {
+            _requestedTileKeys.insert(key);
+            missing.push_back(vt.request);
+        }
     }
 
     if (missing.empty())
+    {
+        _tilesDirty = false;
         return;
+    }
 
     _tileLoading = true;
     _tileStatusKey = "Loading map tiles...";
-    _statusText.setString(localizedString(_referenceSwitch.language(), _tileStatusKey));
     const std::string apiKey = _mapApiKey;
+
     _tileFuture = std::async(std::launch::async, [missing = std::move(missing), apiKey]()
-                             { return downloadTilesParallel(missing, apiKey); });
+                             {
+                                 constexpr std::size_t WorkerCount = 4;
+                                 std::vector<std::future<std::vector<DownloadedTile>>> workers;
+                                 for (std::size_t w = 0; w < WorkerCount; ++w)
+                                 {
+                                     auto batch = makeTileBatch(missing, w, WorkerCount);
+                                     if (!batch.empty())
+                                     {
+                                         workers.push_back(std::async(std::launch::async, [b = std::move(batch), apiKey]()
+                                                                      { return downloadTileBatch(b, apiKey); }));
+                                     }
+                                 }
+                                 std::vector<DownloadedTile> combined;
+                                 for (auto &wf : workers)
+                                 {
+                                     auto part = wf.get();
+                                     combined.insert(combined.end(),
+                                                     std::make_move_iterator(part.begin()),
+                                                     std::make_move_iterator(part.end()));
+                                 }
+                                 return combined;
+                             });
 }
 
 void interactiveMapScreen::receiveTiles()
 {
-    if (!_tileLoading || !_tileFuture.valid() ||
-        _tileFuture.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+    if (!_tileLoading || !_tileFuture.valid())
+        return;
+    if (_tileFuture.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
         return;
 
-    try
-    {
-        auto downloaded = _tileFuture.get();
-        std::size_t loaded = 0;
-        for (auto &tile : downloaded)
-        {
-            auto texture = std::make_unique<sf::Texture>();
-            if (texture->loadFromMemory(tile.bytes.data(), tile.bytes.size()))
-            {
-                _tileTextures[tileKeyFor(tile.coordinate)] = std::move(texture);
-                ++loaded;
-            }
-        }
+    const auto downloaded = _tileFuture.get();
+    _tileLoading = false;
+    _tileStatusKey.clear();
 
-        _tileLoading = false;
-        if (loaded == 0 && _tileTextures.empty())
-            _tileStatusKey = "Map tiles could not be loaded. Check your MapTiler key and connection.";
-        else
-            _tileStatusKey.clear();
-        _statusText.setString(localizedString(_referenceSwitch.language(), _tileStatusKey));
-    }
-    catch (...)
+    for (const auto &dt : downloaded)
     {
-        _tileLoading = false;
-        _tileStatusKey = "Map tiles could not be loaded. Check your MapTiler key and connection.";
-        _statusText.setString(localizedString(_referenceSwitch.language(), _tileStatusKey));
+        auto tex = std::make_unique<sf::Texture>();
+        if (tex->loadFromMemory(dt.bytes.data(), dt.bytes.size()))
+        {
+            tex->setSmooth(true);
+            _tileTextures[tileKey(dt.coordinate.zoom, dt.coordinate.x, dt.coordinate.y)] = std::move(tex);
+        }
     }
+
+    if (_tilesDirty)
+        requestMissingTiles();
 }
 
 void interactiveMapScreen::changeZoom(int delta)
 {
-    const int nextZoom = std::clamp(_zoom + delta, 13, 19);
+    const int nextZoom = std::clamp(_zoom + delta, 11, 18);
     if (nextZoom == _zoom)
         return;
     _zoom = nextZoom;
     _tilesDirty = true;
-    _zoomLabel.setString(std::to_string(_zoom) + "x");
-    _referenceSwitch.setMapCenter(_centerLatitude, _centerLongitude);
+    rebuildVisibleTiles();
+    requestMissingTiles();
 }
 
 void interactiveMapScreen::panByPixels(float dx, float dy)
 {
-    WorldPoint center = geographicToWorld(_centerLatitude, _centerLongitude, _zoom);
-    center.x -= dx;
-    center.y -= dy;
-    worldToGeographic(center.x, center.y, _zoom, _centerLatitude, _centerLongitude);
-    _referenceSwitch.setMapCenter(_centerLatitude, _centerLongitude);
+    double cx = 0.0, cy = 0.0;
+    latLonToWorldPixels(_centerLatitude, _centerLongitude, _zoom, cx, cy);
+    worldPixelsToLatLon(cx - dx, cy - dy, _zoom, _centerLatitude, _centerLongitude);
     _tilesDirty = true;
+    rebuildVisibleTiles();
+}
+
+void interactiveMapScreen::recenterMap()
+{
+    if (const auto *active = activeVehicle())
+    {
+        _centerLatitude = active->latitude;
+        _centerLongitude = active->longitude;
+    }
+    else
+    {
+        _centerLatitude = 53.9006;
+        _centerLongitude = 27.5665;
+    }
+    _zoom = 16;
+    _tilesDirty = true;
+    rebuildVisibleTiles();
+    requestMissingTiles();
 }
 
 sf::Vector2f interactiveMapScreen::vehicleScreenPosition(const VehicleSearchSnapshot &vehicle) const
 {
-    const WorldPoint center = geographicToWorld(_centerLatitude, _centerLongitude, _zoom);
-    const WorldPoint point = geographicToWorld(vehicle.latitude, vehicle.longitude, _zoom);
-    return {MapLeft + static_cast<float>(point.x - center.x + MapWidth / 2.0),
-            MapTop + static_cast<float>(point.y - center.y + MapHeight / 2.0)};
+    double cx = 0.0, cy = 0.0, vx = 0.0, vy = 0.0;
+    latLonToWorldPixels(_centerLatitude, _centerLongitude, _zoom, cx, cy);
+    latLonToWorldPixels(vehicle.latitude, vehicle.longitude, _zoom, vx, vy);
+    return {
+        MapLeft + MapWidth * 0.5f + static_cast<float>(vx - cx),
+        MapTop + MapHeight * 0.5f + static_cast<float>(vy - cy)
+    };
 }
 
 const VehicleSearchSnapshot *interactiveMapScreen::findVehicle(int id) const
 {
-    const auto found = std::find_if(_vehicles.begin(), _vehicles.end(), [id](const auto &vehicle)
-                                    { return vehicle.id == id; });
-    return found == _vehicles.end() ? nullptr : &*found;
+    for (const auto &v : _vehicles)
+        if (v.id == id)
+            return &v;
+    return nullptr;
 }
 
 const VehicleSearchSnapshot *interactiveMapScreen::activeVehicle() const
@@ -422,427 +363,431 @@ const VehicleSearchSnapshot *interactiveMapScreen::activeVehicle() const
 
 bool interactiveMapScreen::vehicleCanBeShown(const VehicleSearchSnapshot &vehicle) const
 {
+    if (const auto *active = activeVehicle())
+        if (active->id == vehicle.id)
+            return true;
     return vehicle.available && !_referenceSwitch.isVehicleRented(vehicle.id);
 }
 
 int interactiveMapScreen::hitTestVehicle(sf::Vector2f position) const
 {
-    int found = -1;
-    float bestDistance = 22.f * 22.f;
-    for (const auto &vehicle : _vehicles)
+    if (!mapRect().contains(position))
+        return -1;
+    for (auto it = _vehicles.rbegin(); it != _vehicles.rend(); ++it)
     {
-        if (!vehicleCanBeShown(vehicle))
+        if (!vehicleCanBeShown(*it))
             continue;
-        const sf::Vector2f point = vehicleScreenPosition(vehicle);
-        if (point.x < MapLeft || point.x > MapLeft + MapWidth ||
-            point.y < MapTop || point.y > MapTop + MapHeight)
-            continue;
-        const float distance = distanceSquared(point, position);
-        if (distance <= bestDistance)
-        {
-            bestDistance = distance;
-            found = vehicle.id;
-        }
+        const sf::Vector2f sp = vehicleScreenPosition(*it);
+        const float dx = position.x - sp.x;
+        const float dy = position.y - sp.y;
+        if (dx * dx + dy * dy <= 18.f * 18.f)
+            return it->id;
     }
-    return found;
+    return -1;
 }
 
 void interactiveMapScreen::updateHover(sf::Vector2f position)
 {
     _hoveredVehicleId = hitTestVehicle(position);
-    if (_hoveredVehicleId >= 0)
-    {
-        _selectedVehicleId = _hoveredVehicleId;
-        updateActionPanel();
-    }
-    _rentActionHovered = _rentButton.getGlobalBounds().contains(position);
-    _finishActionHovered = _finishButton.getGlobalBounds().contains(position);
-}
-
-void interactiveMapScreen::updateActionPanel()
-{
-    const User *user = _referenceSwitch.currentUser();
-    if (user && user->history().hasActive())
-    {
-        const RentalRecord *active = user->history().current();
-        const VehicleSearchSnapshot *vehicle = active ? findVehicle(active->vehicleId) : nullptr;
-        const std::string activeName = localizedText(_referenceSwitch.language(), "Active vehicle") +
-                                       (vehicle ? ": " + vehicle->model : " #" + std::to_string(active->vehicleId));
-        _vehicleName.setString(utf8(activeName));
-        _vehicleMeta.setString(vehicle ? utf8(vehicle->plate) : sf::String{});
-        if (vehicle && vehicle->hourlyRate > 0.0)
-        {
-            std::ostringstream rate;
-            rate.setf(std::ios::fixed);
-            rate.precision(2);
-            rate << vehicle->hourlyRate << " " << localizedText(_referenceSwitch.language(), "BYN / hour");
-            _vehicleRate.setString(utf8(rate.str()));
-            _actionText.setString(localizedString(_referenceSwitch.language(), "DEMO RATE · billed per minute"));
-        }
-        else
-        {
-            _vehicleRate.setString("");
-            _actionText.setString(localizedString(_referenceSwitch.language(), "This vehicle has no configured hourly rate."));
-        }
-        return;
-    }
-
-    const VehicleSearchSnapshot *vehicle = findVehicle(_selectedVehicleId);
-    if (!vehicle)
-    {
-        _vehicleName.setString("");
-        _vehicleMeta.setString("");
-        _vehicleRate.setString("");
-        _actionText.setString(localizedString(_referenceSwitch.language(), "Click a vehicle marker to see details and rent it."));
-        return;
-    }
-
-    _vehicleName.setString(utf8(vehicle->model));
-    _vehicleMeta.setString(utf8(vehicle->plate));
-    if (vehicle->hourlyRate > 0.0)
-    {
-        std::ostringstream rate;
-        rate.setf(std::ios::fixed);
-        rate.precision(2);
-        rate << vehicle->hourlyRate << " " << localizedText(_referenceSwitch.language(), "BYN / hour");
-        _vehicleRate.setString(utf8(rate.str()));
-        _actionText.setString(localizedString(_referenceSwitch.language(), "DEMO RATE · billed per minute"));
-    }
-    else
-    {
-        _vehicleRate.setString("");
-        _actionText.setString(localizedString(_referenceSwitch.language(), "This vehicle has no configured hourly rate."));
-    }
-}
-
-void interactiveMapScreen::drawVehicleMarker(
-    sf::RenderWindow &window,
-    const VehicleSearchSnapshot &vehicle,
-    bool hovered,
-    bool selected) const
-{
-    const sf::Vector2f position = vehicleScreenPosition(vehicle);
-    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
-
-    sf::CircleShape halo(hovered || selected ? 18.f : 14.f);
-    const float haloRadius = hovered || selected ? 18.f : 14.f;
-    halo.setOrigin({haloRadius, haloRadius});
-    halo.setPosition(position);
-    halo.setFillColor(sf::Color(37, 99, 235, selected ? 90 : 55));
-    window.draw(halo);
-
-    sf::CircleShape marker(hovered || selected ? 10.f : 8.f);
-    const float radius = hovered || selected ? 10.f : 8.f;
-    marker.setOrigin({radius, radius});
-    marker.setPosition(position);
-    marker.setFillColor(selected ? colors.accent : sf::Color(22, 163, 106));
-    marker.setOutlineThickness(3.f);
-    marker.setOutlineColor(sf::Color::White);
-    window.draw(marker);
-
-    sf::CircleShape center(2.5f);
-    center.setOrigin({2.5f, 2.5f});
-    center.setPosition(position);
-    center.setFillColor(sf::Color::White);
-    window.draw(center);
-}
-
-void interactiveMapScreen::drawMap(sf::RenderWindow &window) const
-{
-    const sf::View baseView = window.getView();
-    const sf::Vector2f baseSize = baseView.getSize();
-    const sf::FloatRect baseViewport = baseView.getViewport();
-
-    sf::View mapView(sf::FloatRect({MapLeft, MapTop}, {MapWidth, MapHeight}));
-    const sf::FloatRect clippedViewport(
-        {baseViewport.position.x + (MapLeft / baseSize.x) * baseViewport.size.x,
-         baseViewport.position.y + (MapTop / baseSize.y) * baseViewport.size.y},
-        {(MapWidth / baseSize.x) * baseViewport.size.x,
-         (MapHeight / baseSize.y) * baseViewport.size.y});
-    mapView.setViewport(clippedViewport);
-    window.setView(mapView);
-
-    for (const auto &visible : _visibleTiles)
-    {
-        const auto found = _tileTextures.find(tileKeyFor(visible.request));
-        if (found == _tileTextures.end())
-            continue;
-        sf::Sprite tile(*found->second);
-        tile.setPosition(visible.position);
-        window.draw(tile);
-    }
-
-    for (const auto &vehicle : _vehicles)
-    {
-        if (!vehicleCanBeShown(vehicle))
-            continue;
-        const auto position = vehicleScreenPosition(vehicle);
-        if (position.x < MapLeft - 20.f || position.x > MapLeft + MapWidth + 20.f ||
-            position.y < MapTop - 20.f || position.y > MapTop + MapHeight + 20.f)
-            continue;
-        drawVehicleMarker(window, vehicle,
-                          vehicle.id == _hoveredVehicleId,
-                          vehicle.id == _selectedVehicleId);
-    }
-
-    window.setView(baseView);
 }
 
 void interactiveMapScreen::handleRentAction()
 {
-    const User *user = _referenceSwitch.currentUser();
-    if (user && user->history().hasActive())
+    const VehicleSearchSnapshot *target = findVehicle(_selectedVehicleId);
+    if (!target)
+        target = findVehicle(_hoveredVehicleId);
+    if (!target)
         return;
-    const VehicleSearchSnapshot *vehicle = findVehicle(_selectedVehicleId);
-    if (!vehicle)
-        return;
-    if (_referenceSwitch.startRental(*vehicle))
-    {
-        _selectedVehicleId = -1;
-        loadInventory();
-        updateActionPanel();
-    }
+
+    if (_referenceSwitch.startRental(*target))
+        _selectedVehicleId = target->id;
 }
 
 void interactiveMapScreen::handleFinishAction()
 {
-    const VehicleSearchSnapshot *vehicle = activeVehicle();
-    if (!vehicle || vehicle->hourlyRate <= 0.0)
-    {
-        _referenceSwitch.notify("This vehicle has no configured hourly rate.", NotifyType::Error, 5.f);
-        return;
-    }
-    if (_referenceSwitch.finishCurrentRental(vehicle->hourlyRate))
+    const VehicleSearchSnapshot *active = activeVehicle();
+    const double rate = active ? active->hourlyRate : 0.0;
+    if (_referenceSwitch.finishCurrentRental(rate))
     {
         _selectedVehicleId = -1;
-        loadInventory();
-        updateActionPanel();
+        _referenceSwitch.refreshVehicleReservations();
     }
-}
-
-void interactiveMapScreen::draw(sf::RenderWindow &window) const
-{
-    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
-    auto drawText = [&](const sf::Text &source, sf::Color color)
-    {
-        auto copy = source;
-        copy.setFillColor(color);
-        window.draw(copy);
-    };
-
-    drawText(_title, colors.text);
-    drawText(_subtitle, colors.muted);
-
-    auto mapFrame = _mapFrame;
-    mapFrame.setFillColor(_referenceSwitch.isDarkTheme()
-                              ? sf::Color(20, 29, 42)
-                              : sf::Color(226, 234, 243));
-    mapFrame.setOutlineThickness(1.5f);
-    mapFrame.setOutlineColor(colors.border);
-    window.draw(mapFrame);
-
-    drawMap(window);
-
-    auto zoomIn = _zoomInButton;
-    zoomIn.setFillColor(colors.card);
-    zoomIn.setOutlineThickness(1.f);
-    zoomIn.setOutlineColor(colors.border);
-    window.draw(zoomIn);
-    auto zoomOut = _zoomOutButton;
-    zoomOut.setFillColor(colors.card);
-    zoomOut.setOutlineThickness(1.f);
-    zoomOut.setOutlineColor(colors.border);
-    window.draw(zoomOut);
-    drawText(_zoomInText, colors.text);
-    drawText(_zoomOutText, colors.text);
-    drawText(_zoomLabel, colors.text);
-
-    if (_mapKeyMissing || _tileTextures.empty() || !_tileStatusKey.empty())
-        drawText(_statusText, colors.text);
-
-    drawText(_mapHint, colors.muted);
-    drawText(_attribution, colors.muted);
-
-    auto details = _detailsPanel;
-    details.setFillColor(colors.card);
-    details.setOutlineThickness(1.2f);
-    details.setOutlineColor(colors.border);
-    window.draw(details);
-
-    const User *user = _referenceSwitch.currentUser();
-    if (user && user->history().hasActive())
-    {
-        drawText(_vehicleName, colors.text);
-        drawText(_vehicleMeta, colors.muted);
-        drawText(_vehicleRate, colors.accent);
-        drawText(_actionText, colors.muted);
-        const auto *vehicle = activeVehicle();
-        auto finishButton = _finishButton;
-        finishButton.setFillColor(vehicle && vehicle->hourlyRate > 0.0
-                                      ? (_finishActionHovered ? colors.accentHover : colors.accent)
-                                      : colors.cardRaised);
-        window.draw(finishButton);
-        sf::Text finishText(_font, localizedString(_referenceSwitch.language(), "Finish rental"), 19);
-        centerText(finishText, {{548.f, 988.f}, {190.f, 54.f}});
-        finishText.setFillColor(sf::Color::White);
-        window.draw(finishText);
-    }
-    else if (const auto *selected = findVehicle(_selectedVehicleId))
-    {
-        drawText(_vehicleName, colors.text);
-        drawText(_vehicleMeta, colors.muted);
-        drawText(_vehicleRate, colors.accent);
-        drawText(_actionText, colors.muted);
-        auto rentButton = _rentButton;
-        rentButton.setFillColor(selected->hourlyRate > 0.0
-                                    ? (_rentActionHovered ? colors.accentHover : colors.accent)
-                                    : colors.cardRaised);
-        window.draw(rentButton);
-        sf::Text rentText(_font, localizedString(_referenceSwitch.language(), "Start rental"), 19);
-        centerText(rentText, {{548.f, 988.f}, {190.f, 54.f}});
-        rentText.setFillColor(sf::Color::White);
-        window.draw(rentText);
-    }
-    else
-    {
-        drawText(_actionText, colors.muted);
-    }
-
-    drawButtons(window);
 }
 
 void interactiveMapScreen::update()
 {
     syncLanguage();
-    if (_screenLanguage != _referenceSwitch.language())
-    {
-        applyLanguage();
-        updateActionPanel();
-    }
-
-    if (_darkTheme != _referenceSwitch.isDarkTheme())
-        _darkTheme = _referenceSwitch.isDarkTheme();
-
     receiveTiles();
-    if (_tilesDirty)
-        rebuildVisibleTiles();
-    requestMissingTiles();
-    updateActionPanel();
+    if (_tilesDirty && !_tileLoading)
+        requestMissingTiles();
 }
 
 void interactiveMapScreen::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
-    if (handleButtonsEvent(event, window))
+    if (handleSidebarEvent(event, window))
         return;
 
     if (const auto *wheel = event.getIf<sf::Event::MouseWheelScrolled>())
     {
-        const auto position = window.mapPixelToCoords(wheel->position);
-        if (sf::FloatRect({MapLeft, MapTop}, {MapWidth, MapHeight}).contains(position))
+        const sf::Vector2f pos = window.mapPixelToCoords(wheel->position);
+        if (mapRect().contains(pos))
+        {
             changeZoom(wheel->delta > 0.f ? 1 : -1);
-        return;
+            return;
+        }
     }
 
-    if (const auto *mouse = event.getIf<sf::Event::MouseMoved>())
+    if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
     {
-        const auto position = window.mapPixelToCoords(mouse->position);
+        const sf::Vector2f pos = window.mapPixelToCoords(mouse->position);
+        if (mouse->button == sf::Mouse::Button::Left)
+        {
+            if (zoomInRect().contains(pos))
+            {
+                changeZoom(1);
+                return;
+            }
+            if (zoomOutRect().contains(pos))
+            {
+                changeZoom(-1);
+                return;
+            }
+            if (recenterRect().contains(pos))
+            {
+                recenterMap();
+                return;
+            }
+            if (detailsActionRect().contains(pos))
+            {
+                const User *user = _referenceSwitch.currentUser();
+                if (user && user->history().hasActive())
+                    handleFinishAction();
+                else if (_selectedVehicleId != -1)
+                    handleRentAction();
+                return;
+            }
+
+            const int hitId = hitTestVehicle(pos);
+            if (hitId != -1)
+            {
+                _selectedVehicleId = hitId;
+                return;
+            }
+        }
+
+        if (mapRect().contains(pos) &&
+            (mouse->button == sf::Mouse::Button::Left ||
+             mouse->button == sf::Mouse::Button::Middle ||
+             mouse->button == sf::Mouse::Button::Right))
+        {
+            _dragging = true;
+            _dragButton = mouse->button;
+            _lastMousePosition = pos;
+            return;
+        }
+    }
+
+    if (const auto *moved = event.getIf<sf::Event::MouseMoved>())
+    {
+        const sf::Vector2f pos = window.mapPixelToCoords(moved->position);
         if (_dragging)
         {
-            const sf::Vector2f delta = position - _lastMousePosition;
-            panByPixels(delta.x, delta.y);
-            _lastMousePosition = position;
+            panByPixels(pos.x - _lastMousePosition.x, pos.y - _lastMousePosition.y);
+            _lastMousePosition = pos;
+            return;
         }
-        else
-        {
-            updateHover(position);
-        }
-        return;
+        updateHover(pos);
     }
 
     if (const auto *released = event.getIf<sf::Event::MouseButtonReleased>())
     {
         if (_dragging && released->button == _dragButton)
+        {
             _dragging = false;
-        return;
-    }
-
-    if (const auto *pressed = event.getIf<sf::Event::MouseButtonPressed>())
-    {
-        const auto position = window.mapPixelToCoords(pressed->position);
-        const bool left = pressed->button == sf::Mouse::Button::Left;
-        const bool panButton = left || pressed->button == sf::Mouse::Button::Middle ||
-                               pressed->button == sf::Mouse::Button::Right;
-        if (!panButton)
-            return;
-
-        // UI controls keep their normal left-click behavior.
-        if (left && _zoomInButton.getGlobalBounds().contains(position))
-        {
-            changeZoom(1);
-            return;
+            requestMissingTiles();
         }
-        if (left && _zoomOutButton.getGlobalBounds().contains(position))
-        {
-            changeZoom(-1);
-            return;
-        }
-
-        const User *user = _referenceSwitch.currentUser();
-        if (left && user && user->history().hasActive())
-        {
-            if (_finishButton.getGlobalBounds().contains(position))
-            {
-                handleFinishAction();
-                return;
-            }
-        }
-        else if (left && _rentButton.getGlobalBounds().contains(position))
-        {
-            handleRentAction();
-            return;
-        }
-
-        if (sf::FloatRect({MapLeft, MapTop}, {MapWidth, MapHeight}).contains(position))
-        {
-            _dragging = true;
-            _dragButton = pressed->button;
-            _lastMousePosition = position;
-
-            // A left click selects a marker; dragging still pans the map from
-            // that point. Middle/right buttons are dedicated pan gestures.
-            if (left)
-            {
-                const int vehicleId = hitTestVehicle(position);
-                _selectedVehicleId = vehicleId;
-                updateActionPanel();
-            }
-        }
-        return;
     }
 
     if (const auto *key = event.getIf<sf::Event::KeyPressed>())
     {
-        constexpr float KeyboardPanStep = 72.f;
-        switch (key->code)
+        if (key->code == sf::Keyboard::Key::Equal || key->code == sf::Keyboard::Key::Add)
+            changeZoom(1);
+        else if (key->code == sf::Keyboard::Key::Hyphen || key->code == sf::Keyboard::Key::Subtract)
+            changeZoom(-1);
+    }
+
+    handleButtonsEvent(event, window);
+}
+
+void interactiveMapScreen::drawVehicleMarker(sf::RenderWindow &window, const VehicleSearchSnapshot &vehicle,
+                                             bool hovered, bool selected, bool isActiveRental) const
+{
+    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
+    const sf::Vector2f pos = vehicleScreenPosition(vehicle);
+    if (!mapRect().contains(pos))
+        return;
+
+    const sf::Color pinColor = isActiveRental ? colors.success : colors.accent;
+
+    if (hovered || selected || isActiveRental)
+    {
+        sf::CircleShape halo(20.f);
+        halo.setPosition({pos.x - 20.f, pos.y - 20.f});
+        sf::Color h = pinColor;
+        h.a = 65;
+        halo.setFillColor(h);
+        window.draw(halo);
+    }
+
+    sf::CircleShape outer(12.f);
+    outer.setPosition({pos.x - 12.f, pos.y - 12.f});
+    outer.setFillColor(pinColor);
+    outer.setOutlineThickness(2.5f);
+    outer.setOutlineColor(sf::Color::White);
+    window.draw(outer);
+
+    sf::CircleShape inner(4.f);
+    inner.setPosition({pos.x - 4.f, pos.y - 4.f});
+    inner.setFillColor(sf::Color::White);
+    window.draw(inner);
+
+    if (hovered || selected || isActiveRental)
+    {
+        sf::Text tag(_font, uiTheme::utf8(vehicle.model), 12);
+        tag.setStyle(sf::Text::Bold);
+        const sf::FloatRect tb = tag.getLocalBounds();
+        const sf::Vector2f pillSize{tb.size.x + 18.f, 24.f};
+        const sf::Vector2f pillPos{pos.x - pillSize.x * 0.5f, pos.y - 40.f};
+
+        roundedRectangle pill(pillSize, 10.f);
+        pill.setPosition(pillPos);
+        pill.setFillColor(colors.card);
+        pill.setOutlineThickness(1.f);
+        pill.setOutlineColor(pinColor);
+        window.draw(pill);
+
+        tag.setFillColor(colors.text);
+        uiTheme::centerTextInRect(tag, {pillPos, pillSize});
+        window.draw(tag);
+    }
+}
+
+void interactiveMapScreen::drawMap(sf::RenderWindow &window) const
+{
+    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
+    const sf::View prevView = window.getView();
+    const sf::FloatRect uiVp = prevView.getViewport();
+
+    sf::View mapView(sf::FloatRect({MapLeft, MapTop}, {MapWidth, MapHeight}));
+    mapView.setViewport(sf::FloatRect(
+        {uiVp.position.x + uiVp.size.x * (MapLeft / uiTheme::ViewWidth),
+         uiVp.position.y + uiVp.size.y * (MapTop / uiTheme::ViewHeight)},
+        {uiVp.size.x * (MapWidth / uiTheme::ViewWidth),
+         uiVp.size.y * (MapHeight / uiTheme::ViewHeight)}));
+    window.setView(mapView);
+
+    // Subtle map background & grid fallback
+    sf::RectangleShape bg({MapWidth, MapHeight});
+    bg.setPosition({MapLeft, MapTop});
+    bg.setFillColor(colors.cardRaised);
+    window.draw(bg);
+
+    for (float gx = MapLeft; gx < MapLeft + MapWidth; gx += 48.f)
+    {
+        sf::RectangleShape line({1.f, MapHeight});
+        line.setPosition({gx, MapTop});
+        line.setFillColor(colors.border);
+        window.draw(line);
+    }
+    for (float gy = MapTop; gy < MapTop + MapHeight; gy += 48.f)
+    {
+        sf::RectangleShape line({MapWidth, 1.f});
+        line.setPosition({MapLeft, gy});
+        line.setFillColor(colors.border);
+        window.draw(line);
+    }
+
+    // Draw downloaded MapTiler tiles
+    for (const auto &vt : _visibleTiles)
+    {
+        const auto it = _tileTextures.find(tileKey(vt.request.zoom, vt.request.x, vt.request.y));
+        if (it != _tileTextures.end() && it->second)
         {
-        case sf::Keyboard::Key::Left:
-            panByPixels(-KeyboardPanStep, 0.f);
-            break;
-        case sf::Keyboard::Key::Right:
-            panByPixels(KeyboardPanStep, 0.f);
-            break;
-        case sf::Keyboard::Key::Up:
-            panByPixels(0.f, -KeyboardPanStep);
-            break;
-        case sf::Keyboard::Key::Down:
-            panByPixels(0.f, KeyboardPanStep);
-            break;
-        case sf::Keyboard::Key::Escape:
-            _dragging = false;
-            _referenceSwitch.setStateWin(STATEWIN::MAP);
-            break;
-        default:
-            break;
+            sf::Sprite sprite(*it->second);
+            sprite.setPosition(vt.position);
+            window.draw(sprite);
         }
+    }
+
+    // Draw vehicle markers
+    const VehicleSearchSnapshot *active = activeVehicle();
+    for (const auto &v : _vehicles)
+    {
+        if (!vehicleCanBeShown(v))
+            continue;
+        const bool isActive = active && active->id == v.id;
+        drawVehicleMarker(window, v, _hoveredVehicleId == v.id, _selectedVehicleId == v.id, isActive);
+    }
+
+    window.setView(prevView);
+}
+
+void interactiveMapScreen::draw(sf::RenderWindow &window) const
+{
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const auto colors = uiTheme::palette(dark);
+    const std::string &lang = _referenceSwitch.language();
+    const sf::Vector2f mouse = uiTheme::mousePos(window);
+
+    drawSidebar(window, _font, STATEWIN::INTERACTIVE_MAP);
+    drawHeader(window, _font, "Interactive map", "Drag to pan, scroll to zoom, click a car to rent");
+
+    // 1. Map Frame
+    uiTheme::drawShadowedCard(window, {MapLeft, MapTop}, {MapWidth, MapHeight}, 18.f,
+                              colors.card, colors.border, 1.5f, colors.shadow);
+    drawMap(window);
+
+    // Crisp outer border over map edges
+    roundedRectangle frameBorder({MapWidth, MapHeight}, 18.f);
+    frameBorder.setPosition({MapLeft, MapTop});
+    frameBorder.setFillColor(sf::Color::Transparent);
+    frameBorder.setOutlineThickness(1.5f);
+    frameBorder.setOutlineColor(colors.border);
+    window.draw(frameBorder);
+
+    // Floating zoom controls
+    auto drawMapBtn = [&](sf::FloatRect rect, const sf::String &label, unsigned int sz)
+    {
+        const bool hovered = rect.contains(mouse);
+        roundedRectangle btn(rect.size, 10.f);
+        btn.setPosition(rect.position);
+        btn.setFillColor(hovered ? colors.accentSoft : colors.card);
+        btn.setOutlineThickness(1.f);
+        btn.setOutlineColor(hovered ? colors.accent : colors.border);
+        window.draw(btn);
+
+        sf::Text txt(_font, label, sz);
+        txt.setStyle(sf::Text::Bold);
+        txt.setFillColor(hovered ? colors.accent : colors.text);
+        uiTheme::centerTextInRect(txt, rect);
+        window.draw(txt);
+    };
+
+    drawMapBtn(zoomInRect(), "+", 20);
+    drawMapBtn(zoomOutRect(), "-", 22);
+    drawMapBtn(recenterRect(), localizedString(lang, "Recenter"), 12);
+
+    // Floating zoom & attribution pills
+    uiTheme::drawPill(window, _font, {MapLeft + 14.f, MapTop + 14.f},
+                      std::to_string(_zoom) + "x", 12, colors.card, colors.text);
+
+    if (!_tileStatusKey.empty())
+    {
+        uiTheme::drawPill(window, _font, {MapLeft + 74.f, MapTop + 14.f},
+                          localizedString(lang, _tileStatusKey), 12, colors.warningSoft, colors.warning);
+    }
+
+    uiTheme::drawPill(window, _font, {MapLeft + 14.f, MapTop + MapHeight - 40.f},
+                      "© MapTiler · © OpenStreetMap", 11, colors.card, colors.muted, 10.f, 4.f);
+
+    // 2. Bottom Vehicle Details Panel
+    const sf::Vector2f panelPos{MapLeft, 634.f};
+    const sf::Vector2f panelSize{MapWidth, 152.f};
+    uiTheme::drawShadowedCard(window, panelPos, panelSize, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+
+    const User *user = _referenceSwitch.currentUser();
+    const RentalRecord *activeRec = user ? user->history().current() : nullptr;
+    const VehicleSearchSnapshot *activeCar = activeVehicle();
+    const VehicleSearchSnapshot *selectedCar = findVehicle(_selectedVehicleId);
+
+    if (activeRec)
+    {
+        const std::time_t now = std::time(nullptr);
+        const double secs = std::max(60.0, std::difftime(now, activeRec->start));
+        const int mins = static_cast<int>(std::ceil(secs / 60.0));
+        const double rate = activeCar ? activeCar->hourlyRate : 0.0;
+        const double estCost = std::round((rate * static_cast<double>(mins) / 60.0) * 100.0) / 100.0;
+
+        uiTheme::drawPill(window, _font, {panelPos.x + 24.f, panelPos.y + 20.f},
+                          localizedString(lang, "Active rental"), 12, colors.successSoft, colors.success);
+
+        const std::string carTitle = activeCar
+                                         ? (activeCar->model + "  ·  " + activeCar->plate)
+                                         : (localizedText(lang, "Vehicle #") + std::to_string(activeRec->vehicleId));
+        sf::Text nameTxt(_font, uiTheme::utf8(carTitle), 20);
+        nameTxt.setStyle(sf::Text::Bold);
+        nameTxt.setFillColor(colors.text);
+        nameTxt.setPosition({panelPos.x + 24.f, panelPos.y + 54.f});
+        window.draw(nameTxt);
+
+        std::ostringstream meta;
+        meta << mins << " " << localizedText(lang, "min");
+        if (rate > 0.0)
+            meta << "   ·   " << localizedText(lang, "Est. cost: ") << std::fixed << std::setprecision(2) << estCost << " BYN";
+        sf::Text metaTxt(_font, uiTheme::utf8(meta.str()), 14);
+        metaTxt.setFillColor(colors.muted);
+        metaTxt.setPosition({panelPos.x + 24.f, panelPos.y + 88.f});
+        window.draw(metaTxt);
+
+        const sf::FloatRect actR = detailsActionRect();
+        const bool actHover = actR.contains(mouse);
+        roundedRectangle btn(actR.size, 12.f);
+        btn.setPosition(actR.position);
+        btn.setFillColor(actHover ? colors.danger : colors.dangerSoft);
+        btn.setOutlineThickness(1.2f);
+        btn.setOutlineColor(colors.danger);
+        window.draw(btn);
+
+        sf::Text btnTxt(_font, localizedString(lang, "Finish rental"), 15);
+        btnTxt.setStyle(sf::Text::Bold);
+        btnTxt.setFillColor(actHover ? colors.accentText : colors.danger);
+        uiTheme::centerTextInRect(btnTxt, actR);
+        window.draw(btnTxt);
+    }
+    else if (selectedCar)
+    {
+        uiTheme::drawPill(window, _font, {panelPos.x + 24.f, panelPos.y + 20.f},
+                          localizedString(lang, "Available"), 12, colors.accentSoft, colors.accent);
+
+        sf::Text nameTxt(_font, uiTheme::utf8(selectedCar->model), 20);
+        nameTxt.setStyle(sf::Text::Bold);
+        nameTxt.setFillColor(colors.text);
+        nameTxt.setPosition({panelPos.x + 24.f, panelPos.y + 54.f});
+        window.draw(nameTxt);
+
+        std::ostringstream meta;
+        meta << (selectedCar->plate.empty() ? localizedText(lang, "Registration number not specified") : selectedCar->plate);
+        if (selectedCar->hourlyRate > 0.0)
+            meta << "   ·   " << std::fixed << std::setprecision(2) << selectedCar->hourlyRate << " BYN/h";
+        sf::Text metaTxt(_font, uiTheme::utf8(meta.str()), 14);
+        metaTxt.setFillColor(colors.muted);
+        metaTxt.setPosition({panelPos.x + 24.f, panelPos.y + 88.f});
+        window.draw(metaTxt);
+
+        const sf::FloatRect actR = detailsActionRect();
+        const bool actHover = actR.contains(mouse);
+        roundedRectangle btn(actR.size, 12.f);
+        btn.setPosition(actR.position);
+        btn.setFillColor(actHover ? colors.accentHover : colors.accent);
+        window.draw(btn);
+
+        sf::Text btnTxt(_font, localizedString(lang, "Rent this car"), 15);
+        btnTxt.setStyle(sf::Text::Bold);
+        btnTxt.setFillColor(colors.accentText);
+        uiTheme::centerTextInRect(btnTxt, actR);
+        window.draw(btnTxt);
+    }
+    else
+    {
+        sf::Text emptyHead(_font, localizedString(lang, "Tap a car on the map"), 18);
+        emptyHead.setStyle(sf::Text::Bold);
+        emptyHead.setFillColor(colors.text);
+        emptyHead.setPosition({panelPos.x + 24.f, panelPos.y + 38.f});
+        window.draw(emptyHead);
+
+        sf::Text emptyDesc(_font, localizedString(lang, "Click any available vehicle marker to inspect tariff and start a trip."), 14);
+        emptyDesc.setFillColor(colors.muted);
+        emptyDesc.setPosition({panelPos.x + 24.f, panelPos.y + 72.f});
+        window.draw(emptyDesc);
     }
 }

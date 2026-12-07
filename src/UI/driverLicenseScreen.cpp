@@ -1,211 +1,78 @@
 #include "driverLicenseScreen.hpp"
-
 #include "Localization.hpp"
 #include "UiTheme.hpp"
 #include "referenceSwitch.hpp"
 #include "user/User.hpp"
 
+#include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
 #include <algorithm>
 #include <cctype>
 #include <ctime>
-#include <string>
 
 namespace
 {
-    sf::Color primaryTextColor(bool dark)
-    {
-        return uiTheme::palette(dark).text;
-    }
-
-    sf::Color secondaryTextColor(bool dark)
-    {
-        return uiTheme::palette(dark).muted;
-    }
-
-    sf::Color cardColor(bool dark)
-    {
-        return uiTheme::palette(dark).card;
-    }
-
-    sf::Color outlineColor(bool dark)
-    {
-        return uiTheme::palette(dark).border;
-    }
-
-    sf::String utf8(const std::string &value)
-    {
-        return sf::String::fromUtf8(value.begin(), value.end());
-    }
-
-    std::string trim(const std::string &value)
-    {
-        const auto first = value.find_first_not_of(" \t\r\n");
-        if (first == std::string::npos)
-            return {};
-        const auto last = value.find_last_not_of(" \t\r\n");
-        return value.substr(first, last - first + 1);
-    }
-
-    std::string normalizeCategories(const std::string &value)
-    {
-        std::string result;
-        result.reserve(value.size());
-        bool previousSpace = true;
-
-        for (unsigned char c : value)
-        {
-            if (std::isalpha(c))
-            {
-                result.push_back(static_cast<char>(std::toupper(c)));
-                previousSpace = false;
-            }
-            else if (std::isdigit(c))
-            {
-                result.push_back(static_cast<char>(c));
-                previousSpace = false;
-            }
-            else if (c == ',')
-            {
-                if (!result.empty() && result.back() != ' ')
-                {
-                    result.push_back(',');
-                    result.push_back(' ');
-                    previousSpace = true;
-                }
-            }
-            else if (c == '/' || c == '-')
-            {
-                if (!result.empty() && result.back() != ' ')
-                    result.push_back(static_cast<char>(c));
-                previousSpace = false;
-            }
-            else if (std::isspace(c))
-            {
-                if (!previousSpace && !result.empty())
-                    result.push_back(' ');
-                previousSpace = true;
-            }
-        }
-
-        return trim(result);
-    }
-
-    bool validDocumentNumber(const std::string &number)
-    {
-        if (number.size() < 4 || number.size() > 32)
-            return false;
-
-        bool hasAlphaNumeric = false;
-        for (unsigned char c : number)
-        {
-            if (std::isalnum(c))
-            {
-                hasAlphaNumeric = true;
-                continue;
-            }
-            if (c != ' ' && c != '-' && c != '/')
-                return false;
-        }
-        return hasAlphaNumeric;
-    }
-
-    bool validCategories(const std::string &categories)
-    {
-        if (categories.empty())
-            return false;
-
-        return std::any_of(categories.begin(), categories.end(), [](unsigned char c)
-                           { return std::isalpha(c) != 0; });
-    }
-
-    int currentYear()
-    {
-        const std::time_t now = std::time(nullptr);
-        const std::tm *local = std::localtime(&now);
-        return local ? local->tm_year + 1900 : 2026;
-    }
+std::string trim(const std::string &value)
+{
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
 }
+
+int currentYear()
+{
+    const std::time_t now = std::time(nullptr);
+    const std::tm *local = std::localtime(&now);
+    return local ? local->tm_year + 1900 : 2026;
+}
+
+bool isValidLicenseNumber(const std::string &number)
+{
+    if (number.size() < 5)
+        return false;
+    return std::all_of(number.begin(), number.end(), [](unsigned char ch)
+                       { return std::isalnum(ch) || ch == '-' || ch == ' '; });
+}
+
+sf::FloatRect removeButtonRect()
+{
+    return {{uiTheme::ContentLeft + 260.f, 558.f}, {200.f, 46.f}};
+}
+} // namespace
 
 driverLicenseScreen::driverLicenseScreen(referenceSwitch &refSwitch, const sf::Font &font)
     : display(refSwitch),
-      _title(font, "Driver license", 58),
-      _subtitle(font, "Add your driving document to unlock car rentals", 23),
-      _card({640.f, 690.f}, 24.f),
-      _statusPill({250.f, 40.f}, 18.f),
-      _removeButton({250.f, 54.f}, 16.f),
-      _cardHeading(font, "License details", 29),
-      _statusText(font, "Not added", 16),
-      _numberLabel(font, "Document number", 21),
-      _categoriesLabel(font, "Categories", 21),
-      _expiryLabel(font, "Expiry year", 21),
-      _numberHint(font, "Use letters, numbers, spaces, - or /", 16),
-      _categoriesHint(font, "For example: B, C or BE", 16),
-      _expiryHint(font, "Enter the year shown on your license", 16),
-      _removeButtonText(font, "Remove license", 17),
-      _numberInput({576.f, 58.f}, {112.f, 405.f}, font),
-      _categoriesInput({576.f, 58.f}, {112.f, 555.f}, font),
-      _expiryInput({250.f, 58.f}, {112.f, 705.f}, font),
-      _screenLanguage(refSwitch.language())
+      _font(font),
+      _numberInput({732.f, 46.f}, {uiTheme::ContentLeft + 24.f, 294.f}, font),
+      _categoriesInput({354.f, 46.f}, {uiTheme::ContentLeft + 24.f, 412.f}, font),
+      _expiryInput({354.f, 46.f}, {uiTheme::ContentLeft + 402.f, 412.f}, font)
 {
-    _title.setPosition({80.f, 55.f});
-    _subtitle.setPosition({84.f, 126.f});
+    _numberInput.setPlaceholder("AB 1234567");
+    _categoriesInput.setPlaceholder("B, B1");
+    _expiryInput.setPlaceholder("2030");
 
-    _card.setPosition({80.f, 190.f});
-    _cardHeading.setPosition({112.f, 222.f});
-
-    _statusPill.setPosition({438.f, 215.f});
-    _statusPill.setOutlineThickness(0.f);
-    _statusText.setPosition({538.f, 224.f});
-
-    _numberLabel.setPosition({112.f, 350.f});
-    _numberHint.setPosition({112.f, 470.f});
-    _categoriesLabel.setPosition({112.f, 500.f});
-    _categoriesHint.setPosition({112.f, 620.f});
-    _expiryLabel.setPosition({112.f, 650.f});
-    _expiryHint.setPosition({390.f, 720.f});
-
-    _removeButton.setPosition({112.f, 790.f});
-    _removeButton.setOutlineThickness(1.5f);
-
-    addButton(font, "Save license", 19, {438.f, 790.f}, {250.f, 54.f}, STATEWIN::DRIVER_LICENSE);
-    addButton(font, "Back to profile", 22, {80.f, 920.f}, {640.f, 60.f}, STATEWIN::PROFILE);
-
-    applyLanguage();
-    updateStatus();
-}
-
-void driverLicenseScreen::applyLanguage()
-{
-    const std::string &language = _referenceSwitch.language();
-    _title.setString(localizedString(language, "Driver license"));
-    _subtitle.setString(localizedString(language, "Add your driving document to unlock car rentals"));
-    _cardHeading.setString(localizedString(language, "License details"));
-    _numberLabel.setString(localizedString(language, "Document number"));
-    _categoriesLabel.setString(localizedString(language, "Categories"));
-    _expiryLabel.setString(localizedString(language, "Expiry year"));
-    _numberHint.setString(localizedString(language, "Use letters, numbers, spaces, - or /"));
-    _categoriesHint.setString(localizedString(language, "For example: B, C or BE"));
-    _expiryHint.setString(localizedString(language, "Enter the year shown on your license"));
-    _removeButtonText.setString(localizedString(language, "Remove license"));
-    const auto removeBounds = _removeButtonText.getLocalBounds();
-    _removeButtonText.setPosition({112.f + (250.f - removeBounds.size.x) / 2.f - removeBounds.position.x,
-                                   790.f + (54.f - removeBounds.size.y) / 2.f - removeBounds.position.y});
-    _screenLanguage = language;
-    updateStatus();
+    addButton(font, "Save", 16, {uiTheme::ContentLeft + 24.f, 558.f}, {220.f, 46.f},
+              STATEWIN::DRIVER_LICENSE, ButtonStyle::Primary);
 }
 
 void driverLicenseScreen::loadFromUser()
 {
-    User *user = _referenceSwitch.currentUser();
+    const User *user = _referenceSwitch.currentUser();
     if (!user)
+    {
+        _numberInput.setText("");
+        _categoriesInput.setText("");
+        _expiryInput.setText("");
+        updateStatus();
         return;
+    }
 
     const DriverLicense &license = user->license();
     _numberInput.setText(license.number());
     _categoriesInput.setText(license.categories());
     _expiryInput.setText(license.expiryYear() > 0 ? std::to_string(license.expiryYear()) : "");
-
     updateStatus();
 }
 
@@ -219,34 +86,16 @@ void driverLicenseScreen::onEnter()
 
 void driverLicenseScreen::updateStatus()
 {
-    const bool dark = _referenceSwitch.isDarkTheme();
-    User *user = _referenceSwitch.currentUser();
-    bool hasDocument = user && !user->license().number().empty();
-    bool valid = hasDocument && user->license().isValid(currentYear());
+    const User *user = _referenceSwitch.currentUser();
+    _hasDocument = user && !user->license().number().empty();
+    _isValid = _hasDocument && user->license().isValid(currentYear());
 
-    if (!hasDocument)
-    {
-        _statusPill.setFillColor(dark ? sf::Color{72, 83, 101} : sf::Color{238, 242, 247});
-        _statusText.setFillColor(dark ? sf::Color{210, 218, 230} : sf::Color{100, 112, 128});
-        _statusText.setString(localizedString(_referenceSwitch.language(), "Not added"));
-    }
-    else if (valid)
-    {
-        _statusPill.setFillColor({29, 132, 93});
-        _statusText.setFillColor(sf::Color::White);
-        _statusText.setString(localizedString(_referenceSwitch.language(), "License valid"));
-    }
+    if (!_hasDocument)
+        _statusKey = "Not added";
+    else if (_isValid)
+        _statusKey = "Valid";
     else
-    {
-        _statusPill.setFillColor({177, 71, 75});
-        _statusText.setFillColor(sf::Color::White);
-        _statusText.setString(localizedString(_referenceSwitch.language(), "License expired"));
-    }
-
-    _statusText.setCharacterSize(_referenceSwitch.language() == "ru" ? 14u : 16u);
-    const auto bounds = _statusText.getLocalBounds();
-    _statusText.setPosition({438.f + (250.f - bounds.size.x) / 2.f - bounds.position.x,
-                             215.f + (40.f - bounds.size.y) / 2.f - bounds.position.y});
+        _statusKey = "Expired";
 }
 
 void driverLicenseScreen::saveLicense()
@@ -259,30 +108,32 @@ void driverLicenseScreen::saveLicense()
     }
 
     const std::string number = trim(_numberInput.getText());
-    const std::string categories = normalizeCategories(_categoriesInput.getText());
-    const std::string yearText = trim(_expiryInput.getText());
+    const std::string categories = trim(_categoriesInput.getText());
+    const std::string expiryText = trim(_expiryInput.getText());
 
-    if (!validDocumentNumber(number))
+    if (!isValidLicenseNumber(number))
     {
-        _referenceSwitch.notify("Enter a valid document number (4-32 characters).", NotifyType::Error);
-        return;
-    }
-    if (!validCategories(categories))
-    {
-        _referenceSwitch.notify("Enter at least one license category.", NotifyType::Error);
-        return;
-    }
-    if (yearText.size() != 4 || !std::all_of(yearText.begin(), yearText.end(), [](unsigned char c)
-                                             { return std::isdigit(c) != 0; }))
-    {
-        _referenceSwitch.notify("Enter a four-digit expiry year.", NotifyType::Error);
+        _referenceSwitch.notify("Enter a valid license number (at least 5 characters).", NotifyType::Error);
         return;
     }
 
-    const int expiryYear = std::stoi(yearText);
-    if (expiryYear < 1900)
+    if (categories.empty())
     {
-        _referenceSwitch.notify("Expiry year must be a valid year.", NotifyType::Error);
+        _referenceSwitch.notify("Enter driving categories, for example B.", NotifyType::Error);
+        return;
+    }
+
+    int expiryYear = 0;
+    try
+    {
+        std::size_t parsed = 0;
+        expiryYear = std::stoi(expiryText, &parsed);
+        if (parsed != expiryText.size() || expiryYear < 2000 || expiryYear > 2100)
+            throw std::out_of_range("year");
+    }
+    catch (...)
+    {
+        _referenceSwitch.notify("Enter a valid expiry year between 2000 and 2100.", NotifyType::Error);
         return;
     }
 
@@ -291,19 +142,18 @@ void driverLicenseScreen::saveLicense()
     if (!_referenceSwitch.saveCurrentUser())
     {
         user->license() = previous;
-        _referenceSwitch.notify("Could not save license. Please try again.", NotifyType::Error);
+        _referenceSwitch.notify("Could not save driver license.", NotifyType::Error);
         return;
     }
 
     updateStatus();
-    _referenceSwitch.notify("License information saved.", NotifyType::Success, 2.5f);
-    _referenceSwitch.setStateWin(STATEWIN::PROFILE);
+    _referenceSwitch.notify("Driver license saved.", NotifyType::Success, 2.5f);
 }
 
 void driverLicenseScreen::removeLicense()
 {
     User *user = _referenceSwitch.currentUser();
-    if (!user)
+    if (!user || user->license().number().empty())
         return;
 
     const DriverLicense previous = user->license();
@@ -311,85 +161,12 @@ void driverLicenseScreen::removeLicense()
     if (!_referenceSwitch.saveCurrentUser())
     {
         user->license() = previous;
-        _referenceSwitch.notify("Could not save license. Please try again.", NotifyType::Error);
+        _referenceSwitch.notify("Could not remove driver license.", NotifyType::Error);
         return;
     }
 
-    _numberInput.setText("");
-    _categoriesInput.setText("");
-    _expiryInput.setText("");
-    updateStatus();
-    _referenceSwitch.notify("License removed.", NotifyType::Success, 2.5f);
-    _referenceSwitch.setStateWin(STATEWIN::PROFILE);
-}
-
-void driverLicenseScreen::draw(sf::RenderWindow &window) const
-{
-    const bool dark = _referenceSwitch.isDarkTheme();
-    const sf::Color primary = primaryTextColor(dark);
-    const sf::Color secondary = secondaryTextColor(dark);
-
-    auto card = _card;
-    card.setFillColor(cardColor(dark));
-    card.setOutlineThickness(1.5f);
-    card.setOutlineColor(outlineColor(dark));
-    window.draw(card);
-
-    auto title = _title;
-    title.setFillColor(primary);
-    window.draw(title);
-    auto subtitle = _subtitle;
-    subtitle.setFillColor(secondary);
-    window.draw(subtitle);
-    auto heading = _cardHeading;
-    heading.setFillColor(primary);
-    window.draw(heading);
-
-    window.draw(_statusPill);
-    window.draw(_statusText);
-
-    for (const sf::Text *text : {&_numberLabel, &_categoriesLabel, &_expiryLabel})
-    {
-        auto copy = *text;
-        copy.setFillColor(primary);
-        window.draw(copy);
-    }
-    for (const sf::Text *text : {&_numberHint, &_categoriesHint, &_expiryHint})
-    {
-        auto copy = *text;
-        copy.setFillColor(secondary);
-        window.draw(copy);
-    }
-
-    _numberInput.draw(window);
-    _categoriesInput.draw(window);
-    _expiryInput.draw(window);
-
-    auto removeButton = _removeButton;
-    removeButton.setFillColor(dark ? sf::Color{54, 44, 53} : sf::Color{255, 246, 246});
-    removeButton.setOutlineColor(dark ? sf::Color{132, 75, 82} : sf::Color{230, 190, 193});
-    window.draw(removeButton);
-    auto removeText = _removeButtonText;
-    removeText.setFillColor(dark ? sf::Color{245, 170, 175} : sf::Color{177, 71, 75});
-    window.draw(removeText);
-
-    drawButtons(window);
-}
-
-void driverLicenseScreen::update()
-{
-    syncLanguage();
-    if (_screenLanguage != _referenceSwitch.language())
-        applyLanguage();
-
-    const bool dark = _referenceSwitch.isDarkTheme();
-    _numberInput.setTheme(dark);
-    _categoriesInput.setTheme(dark);
-    _expiryInput.setTheme(dark);
-    _numberInput.setColor();
-    _categoriesInput.setColor();
-    _expiryInput.setColor();
-    updateStatus();
+    loadFromUser();
+    _referenceSwitch.notify("Driver license removed.", NotifyType::Info, 2.5f);
 }
 
 void driverLicenseScreen::handleButtonAction(STATEWIN target)
@@ -402,29 +179,154 @@ void driverLicenseScreen::handleButtonAction(STATEWIN target)
     display::handleButtonAction(target);
 }
 
+void driverLicenseScreen::update()
+{
+    syncLanguage();
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const std::string &lang = _referenceSwitch.language();
+    _numberInput.setTheme(dark);
+    _categoriesInput.setTheme(dark);
+    _expiryInput.setTheme(dark);
+    _numberInput.setLanguage(lang);
+    _categoriesInput.setLanguage(lang);
+    _expiryInput.setLanguage(lang);
+    updateStatus();
+}
+
 void driverLicenseScreen::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
+    if (handleSidebarEvent(event, window))
+        return;
+
+    if (const auto *key = event.getIf<sf::Event::KeyPressed>())
+    {
+        if (key->code == sf::Keyboard::Key::Enter &&
+            (_numberInput.isFocused() || _categoriesInput.isFocused() || _expiryInput.isFocused()))
+        {
+            saveLicense();
+            return;
+        }
+        if (key->code == sf::Keyboard::Key::Tab)
+        {
+            if (_numberInput.isFocused())
+            {
+                _numberInput.setFocus(false);
+                _categoriesInput.setFocus(true);
+                return;
+            }
+            if (_categoriesInput.isFocused())
+            {
+                _categoriesInput.setFocus(false);
+                _expiryInput.setFocus(true);
+                return;
+            }
+            if (_expiryInput.isFocused())
+            {
+                _expiryInput.setFocus(false);
+                _numberInput.setFocus(true);
+                return;
+            }
+        }
+    }
+
+    _numberInput.handleEvent(event, window);
+    _categoriesInput.handleEvent(event, window);
+    _expiryInput.handleEvent(event, window);
+
     if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
     {
         if (mouse->button == sf::Mouse::Button::Left)
         {
-            const sf::Vector2f position = window.mapPixelToCoords(mouse->position);
-            if (_removeButton.getGlobalBounds().contains(position))
+            const sf::Vector2f pos = window.mapPixelToCoords(mouse->position);
+            if (_hasDocument && removeButtonRect().contains(pos))
             {
                 removeLicense();
                 return;
             }
-
-            _numberInput.setFocus(_numberInput.getBoxBorder().contains(position));
-            _categoriesInput.setFocus(_categoriesInput.getBoxBorder().contains(position));
-            _expiryInput.setFocus(_expiryInput.getBoxBorder().contains(position));
         }
     }
 
-    if (handleButtonsEvent(event, window))
-        return;
+    handleButtonsEvent(event, window);
+}
 
-    _numberInput.handleEvent(event);
-    _categoriesInput.handleEvent(event);
-    _expiryInput.handleEvent(event);
+void driverLicenseScreen::draw(sf::RenderWindow &window) const
+{
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const auto colors = uiTheme::palette(dark);
+    const std::string &lang = _referenceSwitch.language();
+
+    drawSidebar(window, _font, STATEWIN::DRIVER_LICENSE);
+    drawHeader(window, _font, "Driver license", "Add your driving document to unlock car rentals");
+
+    // 1. Status Banner Card
+    const sf::Vector2f statusPos{uiTheme::ContentLeft, 108.f};
+    const sf::Vector2f statusSize{uiTheme::ContentWidth, 92.f};
+    uiTheme::drawShadowedCard(window, statusPos, statusSize, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+
+    sf::Text docHeading(_font, localizedString(lang, "Document details"), 17);
+    docHeading.setStyle(sf::Text::Bold);
+    docHeading.setFillColor(colors.text);
+    docHeading.setPosition({statusPos.x + 24.f, statusPos.y + 20.f});
+    window.draw(docHeading);
+
+    const User *user = _referenceSwitch.currentUser();
+    const std::string summary = _hasDocument
+                                    ? (user->license().number() + "  ·  " + user->license().categories() + "  ·  " +
+                                       std::to_string(user->license().expiryYear()))
+                                    : localizedText(lang, "Not added");
+    sf::Text docSummary(_font, uiTheme::utf8(summary), 14);
+    docSummary.setFillColor(colors.muted);
+    docSummary.setPosition({statusPos.x + 24.f, statusPos.y + 48.f});
+    window.draw(docSummary);
+
+    const sf::Color pillBg = !_hasDocument ? colors.cardRaised : (_isValid ? colors.successSoft : colors.warningSoft);
+    const sf::Color pillFg = !_hasDocument ? colors.muted : (_isValid ? colors.success : colors.warning);
+    uiTheme::drawPill(window, _font, {statusPos.x + statusSize.x - 160.f, statusPos.y + 30.f},
+                      localizedString(lang, _statusKey), 13, pillBg, pillFg, 16.f, 7.f);
+
+    // 2. Form Card
+    const sf::Vector2f formPos{uiTheme::ContentLeft, 220.f};
+    const sf::Vector2f formSize{uiTheme::ContentWidth, 412.f};
+    uiTheme::drawShadowedCard(window, formPos, formSize, 20.f, colors.card, colors.border, 1.f, colors.shadow);
+
+    auto drawFieldMeta = [&](float x, float y, const std::string &lblKey, const std::string &hintKey)
+    {
+        sf::Text lbl(_font, localizedString(lang, lblKey), 14);
+        lbl.setStyle(sf::Text::Bold);
+        lbl.setFillColor(colors.text);
+        lbl.setPosition({x, y});
+        window.draw(lbl);
+
+        sf::Text hint(_font, localizedString(lang, hintKey), 12);
+        hint.setFillColor(colors.muted);
+        hint.setPosition({x, y + 76.f});
+        window.draw(hint);
+    };
+
+    drawFieldMeta(formPos.x + 24.f, 268.f, "License number", "At least 5 letters or digits");
+    drawFieldMeta(formPos.x + 24.f, 386.f, "Categories", "For example: B, B1");
+    drawFieldMeta(formPos.x + 402.f, 386.f, "Expiry year", "Four-digit year, e.g. 2030");
+
+    _numberInput.draw(window);
+    _categoriesInput.draw(window);
+    _expiryInput.draw(window);
+
+    if (_hasDocument)
+    {
+        const sf::FloatRect r = removeButtonRect();
+        const bool hovered = uiTheme::isHovered(window, r);
+        roundedRectangle btn(r.size, 12.f);
+        btn.setPosition(r.position);
+        btn.setFillColor(hovered ? colors.danger : colors.dangerSoft);
+        btn.setOutlineThickness(1.f);
+        btn.setOutlineColor(colors.danger);
+        window.draw(btn);
+
+        sf::Text txt(_font, localizedString(lang, "Remove license"), 15);
+        txt.setFillColor(hovered ? colors.accentText : colors.danger);
+        uiTheme::centerTextInRect(txt, r);
+        window.draw(txt);
+    }
+
+    drawButtons(window);
 }

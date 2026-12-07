@@ -1,308 +1,435 @@
 #include "inputBox.hpp"
+#include "Localization.hpp"
+#include "UiTheme.hpp"
+
+#include <SFML/Graphics/Color.hpp>
+#include <SFML/Window/Clipboard.hpp>
+#include <SFML/Window/Keyboard.hpp>
+#include <SFML/Window/Mouse.hpp>
+#include <algorithm>
 
 namespace
 {
-    sf::String toSfString(const std::string &utf8)
+std::size_t utf8CodepointCount(const std::string &s)
+{
+    std::size_t count = 0;
+    for (unsigned char c : s)
     {
-        return sf::String::fromUtf8(utf8.begin(), utf8.end());
+        if ((c & 0xC0u) != 0x80u)
+            ++count;
     }
+    return count;
 }
 
-inputBox::inputBox(sf::Vector2f boxSize, sf::Vector2f boxPositions, const sf::Font &font, sf::Color color)
-    : box(boxSize, boxPositions, font), _caret(boxSize, boxPositions)
+std::size_t utf8ByteOffset(const std::string &s, std::size_t cpIndex)
 {
-    this->_caret.setColor(color);
+    std::size_t cp = 0;
+    std::size_t i = 0;
+    while (i < s.size() && cp < cpIndex)
+    {
+        ++i;
+        while (i < s.size() && (static_cast<unsigned char>(s[i]) & 0xC0u) == 0x80u)
+            ++i;
+        ++cp;
+    }
+    return i;
+}
+
+std::string encodeCodepoint(char32_t cp)
+{
+    std::string out;
+    if (cp <= 0x7Fu)
+    {
+        out.push_back(static_cast<char>(cp));
+    }
+    else if (cp <= 0x7FFu)
+    {
+        out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+    else if (cp <= 0xFFFFu)
+    {
+        out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+    else if (cp <= 0x10FFFFu)
+    {
+        out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+    return out;
+}
+} // namespace
+
+inputBox::inputBox(sf::Vector2f size, sf::Vector2f position, const sf::Font &font, sf::Color /*color*/)
+    : box(size, position, font),
+      _caret({2.f, std::clamp(size.y * 0.48f, 18.f, 26.f)}, {position.x + 16.f, position.y + (size.y - std::clamp(size.y * 0.48f, 18.f, 26.f)) * 0.5f})
+{
+    _fontSize = static_cast<unsigned int>(std::clamp(size.y * 0.34f, 15.f, 20.f));
+    _box.setSize(size);
+    _box.setPosition(position);
+    _text.setCharacterSize(_fontSize);
+    _text.setString("");
+
+    setColor();
+    moveCaret();
+}
+
+sf::FloatRect inputBox::toggleBounds() const
+{
+    const sf::Vector2f pos = _box.getPosition();
+    const sf::Vector2f sz = _box.getSize();
+    return {{pos.x + sz.x - 84.f, pos.y + 8.f}, {74.f, sz.y - 16.f}};
+}
+
+sf::String inputBox::displayString() const
+{
+    const sf::String raw = uiTheme::utf8(_inputText);
+    if (_masked && !_revealed)
+    {
+        sf::String dots;
+        for (std::size_t i = 0; i < raw.getSize(); ++i)
+            dots += static_cast<char32_t>(0x2022); // bullet •
+        return dots;
+    }
+    return raw;
+}
+
+void inputBox::syncVisibleText()
+{
+    const sf::String full = displayString();
+    const std::size_t totalLen = full.getSize();
+    _caretPos = std::min(_caretPos, totalLen);
+    if (_scrollOffset > _caretPos)
+        _scrollOffset = _caretPos;
+
+    const float rightReserve = (_masked && _showMaskToggle) ? 94.f : 18.f;
+    const float maxWidth = std::max(40.f, _box.getSize().x - 18.f - rightReserve);
+
+    sf::Text probe(_text.getFont(), "", _fontSize);
+    auto widthOf = [&](std::size_t start, std::size_t end) -> float
+    {
+        if (end <= start)
+            return 0.f;
+        probe.setString(full.substring(start, end - start));
+        return probe.getLocalBounds().size.x;
+    };
+
+    while (_scrollOffset < _caretPos && widthOf(_scrollOffset, _caretPos) > maxWidth)
+        ++_scrollOffset;
+
+    std::size_t visibleEnd = _scrollOffset;
+    while (visibleEnd < totalLen && widthOf(_scrollOffset, visibleEnd + 1) <= maxWidth)
+        ++visibleEnd;
+
+    const sf::String visible = full.substring(_scrollOffset, visibleEnd - _scrollOffset);
+    _text.setString(visible);
+
+    const sf::Vector2f pos = _box.getPosition();
+    const float textY = pos.y + (_box.getSize().y - static_cast<float>(_fontSize)) * 0.5f - 3.f;
+    _text.setPosition({pos.x + 16.f, textY});
+}
+
+float inputBox::caretXForIndex(std::size_t codepointIndex) const
+{
+    const sf::String full = displayString();
+    const std::size_t clamped = std::clamp(codepointIndex, _scrollOffset, full.getSize());
+    sf::Text probe(_text.getFont(), full.substring(_scrollOffset, clamped - _scrollOffset), _fontSize);
+    return _box.getPosition().x + 16.f + probe.findCharacterPos(clamped - _scrollOffset).x;
+}
+
+void inputBox::moveCaret()
+{
+    syncVisibleText();
+    const float x = caretXForIndex(_caretPos);
+    _caret.setPosition(x);
 }
 
 void inputBox::setColor()
 {
-    if (_darkTheme)
-    {
-        _text.setFillColor({235, 240, 248});
-        setColorCaret({235, 240, 248});
-
-        if (_isFocused)
-        {
-            _box.setFillColor({43, 56, 75});
-            _box.setOutlineColor({59, 130, 246});
-            _box.setOutlineThickness(3.f);
-        }
-        else
-        {
-            _box.setFillColor({34, 43, 58});
-            _box.setOutlineColor({76, 89, 108});
-            _box.setOutlineThickness(2.f);
-        }
-        return;
-    }
-
-    _text.setFillColor(sf::Color::Black);
-    setColorCaret(sf::Color::Black);
-
-    if (_isFocused)
-    {
-        _box.setFillColor({245, 248, 255});
-        _box.setOutlineColor({30, 144, 255});
-        _box.setOutlineThickness(3.f);
-        return;
-    }
-
-    _box.setFillColor({255, 255, 255});
-    _box.setOutlineColor({170, 180, 195});
-    _box.setOutlineThickness(2.f);
+    const auto colors = uiTheme::palette(_darkTheme);
+    _box.setFillColor(colors.inputBg);
+    _box.setOutlineThickness(_isFocused ? 2.f : 1.2f);
+    _box.setOutlineColor(_isFocused ? colors.borderFocus : colors.border);
+    _text.setFillColor(colors.text);
+    _caret.setColor(colors.accent);
 }
 
-void inputBox::setTheme(bool darkTheme)
+void inputBox::setTheme(bool dark)
 {
-    if (_darkTheme == darkTheme)
-        return;
-
-    _darkTheme = darkTheme;
+    _darkTheme = dark;
     setColor();
 }
 
 void inputBox::setFocus(bool focus)
 {
-    this->_isFocused = focus;
-    this->_caret.setVisible(focus);
+    _isFocused = focus;
+    setColor();
 }
 
-void inputBox::setColorCaret(sf::Color color)
+void inputBox::setPlaceholder(const sf::String &placeholder)
 {
-    this->_caret.setColor(color);
+    _placeholder = placeholder;
+}
+
+void inputBox::setMasked(bool masked, bool showToggle)
+{
+    _masked = masked;
+    _showMaskToggle = showToggle;
+    moveCaret();
+}
+
+void inputBox::setLanguage(const std::string &language)
+{
+    _language = language;
 }
 
 sf::FloatRect inputBox::getBoxBorder() const
 {
-    return this->_box.getGlobalBounds();
+    return _box.getGlobalBounds();
 }
 
 const std::string &inputBox::getText() const
 {
-    return this->_inputText;
+    return _inputText;
 }
 
 void inputBox::setText(const std::string &text)
 {
-    this->_inputText = text;
-    const sf::String current = toSfString(this->_inputText);
-    this->updateTextScale(current);
-    this->_text.setString(current);
-    this->_caretPos = current.getSize();
-    this->moveCaret();
+    _inputText = text;
+    _caretPos = utf8CodepointCount(_inputText);
+    _scrollOffset = 0;
+    moveCaret();
 }
 
-void inputBox::draw(sf::RenderWindow &window) const
+void inputBox::insertCodepoint(char32_t codepoint)
 {
-    window.draw(this->_box);
-    window.draw(this->_text);
-
-    if (this->_isFocused)
-    {
-        this->_caret.draw(window);
-    }
-}
-
-void inputBox::updateTextScale(const sf::String &str)
-{
-    if (this->_baseCharacterSize == 0)
-        this->_baseCharacterSize = this->_text.getCharacterSize();
-
-    const float maxAllowedWidth = this->getBoxBorder().size.x - 16.f;
-    unsigned int size = this->_baseCharacterSize;
-
-    sf::Text probe = this->_text;
-    probe.setCharacterSize(size);
-    probe.setString(str);
-
-    while (size > 12u && probe.getLocalBounds().size.x > maxAllowedWidth)
-    {
-        --size;
-        probe.setCharacterSize(size);
-    }
-
-    this->_text.setCharacterSize(size);
-}
-
-float inputBox::caretXForIndex(std::size_t charIndex) const
-{
-    const sf::String current = toSfString(this->_inputText);
-    const std::size_t clamped = std::min(charIndex, current.getSize());
-
-    sf::Text prefixText = this->_text;
-    prefixText.setString(current.substring(0, clamped));
-
-    const float baseX = this->_text.getPosition().x;
-    if (clamped == 0)
-        return baseX;
-
-    const auto bounds = prefixText.getLocalBounds();
-    return baseX + bounds.position.x + bounds.size.x;
-}
-
-void inputBox::moveCaret()
-{
-    this->_caret.setPosition(caretXForIndex(this->_caretPos));
-}
-
-void inputBox::handleMouseClick(sf::Vector2f worldPos)
-{
-    if (!this->getBoxBorder().contains(worldPos))
-        return;
-
-    const sf::String current = toSfString(this->_inputText);
-    std::size_t bestIndex = 0;
-    float bestDist = std::abs(worldPos.x - caretXForIndex(0));
-
-    for (std::size_t i = 1; i <= current.getSize(); ++i)
-    {
-        const float dist = std::abs(worldPos.x - caretXForIndex(i));
-        if (dist < bestDist)
-        {
-            bestDist = dist;
-            bestIndex = i;
-        }
-    }
-
-    this->_caretPos = bestIndex;
-    this->moveCaret();
-    this->_caret.setVisible(true);
+    const std::string utf8Char = encodeCodepoint(codepoint);
+    const std::size_t bytePos = utf8ByteOffset(_inputText, _caretPos);
+    _inputText.insert(bytePos, utf8Char);
+    ++_caretPos;
+    moveCaret();
 }
 
 void inputBox::removeCharacterBeforeCaret()
 {
-    sf::String current = toSfString(this->_inputText);
-    if (this->_caretPos == 0 || current.isEmpty())
+    if (_caretPos == 0 || _inputText.empty())
         return;
 
-    current.erase(this->_caretPos - 1, 1);
-    --this->_caretPos;
-    const auto utf8 = current.toUtf8();
-    this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
-    this->_text.setString(current);
+    const std::size_t startByte = utf8ByteOffset(_inputText, _caretPos - 1);
+    const std::size_t endByte = utf8ByteOffset(_inputText, _caretPos);
+    _inputText.erase(startByte, endByte - startByte);
+    --_caretPos;
+    moveCaret();
 }
 
 void inputBox::removeCharacterAtCaret()
 {
-    sf::String current = toSfString(this->_inputText);
-    if (this->_caretPos >= current.getSize())
+    const std::size_t total = utf8CodepointCount(_inputText);
+    if (_caretPos >= total)
         return;
 
-    current.erase(this->_caretPos, 1);
-    const auto utf8 = current.toUtf8();
-    this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
-    this->_text.setString(current);
+    const std::size_t startByte = utf8ByteOffset(_inputText, _caretPos);
+    const std::size_t endByte = utf8ByteOffset(_inputText, _caretPos + 1);
+    _inputText.erase(startByte, endByte - startByte);
+    moveCaret();
 }
 
-void inputBox::handleKeyPressed(const sf::Keyboard::Key &key)
+void inputBox::handleKeyPressed(const sf::Event::KeyPressed &key)
 {
-    const sf::String current = toSfString(this->_inputText);
+    const std::size_t total = utf8CodepointCount(_inputText);
+    const bool ctrl = key.control || key.system;
 
-    switch (key)
+    if (ctrl && key.code == sf::Keyboard::Key::V)
+    {
+        const sf::String clip = sf::Clipboard::getString();
+        for (std::size_t i = 0; i < clip.getSize(); ++i)
+        {
+            const char32_t ch = clip[i];
+            if (ch >= 32 && ch != 127)
+                insertCodepoint(ch);
+        }
+        return;
+    }
+
+    if (ctrl && key.code == sf::Keyboard::Key::C)
+    {
+        if (!_masked || _revealed)
+            sf::Clipboard::setString(uiTheme::utf8(_inputText));
+        return;
+    }
+
+    switch (key.code)
     {
     case sf::Keyboard::Key::Left:
-        if (this->_caretPos > 0)
+        if (_caretPos > 0)
         {
-            --this->_caretPos;
-            this->moveCaret();
-            this->_caret.setVisible(true);
+            --_caretPos;
+            moveCaret();
         }
         break;
-
     case sf::Keyboard::Key::Right:
-        if (this->_caretPos < current.getSize())
+        if (_caretPos < total)
         {
-            ++this->_caretPos;
-            this->moveCaret();
-            this->_caret.setVisible(true);
+            ++_caretPos;
+            moveCaret();
         }
         break;
-
+    case sf::Keyboard::Key::Home:
+        _caretPos = 0;
+        moveCaret();
+        break;
+    case sf::Keyboard::Key::End:
+        _caretPos = total;
+        moveCaret();
+        break;
     case sf::Keyboard::Key::Backspace:
-        this->removeCharacterBeforeCaret();
-        this->moveCaret();
-        this->_caret.setVisible(true);
+        removeCharacterBeforeCaret();
         break;
-
     case sf::Keyboard::Key::Delete:
-        this->removeCharacterAtCaret();
-        this->moveCaret();
-        this->_caret.setVisible(true);
+        removeCharacterAtCaret();
         break;
-
     default:
         break;
     }
 }
 
-void inputBox::inputCharacter(char32_t &codeCharacter)
+void inputBox::handleTextEntered(const sf::Event::TextEntered &text)
 {
-    // Accept printable Unicode characters (including Cyrillic addresses),
-    // while rejecting control characters and invalid Unicode scalar values.
-    if (codeCharacter < 0x20 ||
-        (codeCharacter >= 0x7F && codeCharacter <= 0x9F) ||
-        (codeCharacter >= 0xD800 && codeCharacter <= 0xDFFF) ||
-        codeCharacter > 0x10FFFF)
+    const char32_t cp = text.unicode;
+    if (cp < 32 || cp == 127)
+        return;
+    insertCodepoint(cp);
+}
+
+void inputBox::handleMouseClick(sf::Vector2f pos)
+{
+    if (_masked && _showMaskToggle && toggleBounds().contains(pos))
     {
+        _revealed = !_revealed;
+        moveCaret();
+        _isFocused = true;
+        setColor();
         return;
     }
 
-    sf::String current = toSfString(this->_inputText);
-    if (this->_caretPos > current.getSize())
-        this->_caretPos = current.getSize();
+    _isFocused = getBoxBorder().contains(pos);
+    setColor();
 
-    sf::String futureStr = current;
-    futureStr.insert(this->_caretPos, codeCharacter);
+    if (!_isFocused)
+        return;
 
-    sf::Text futureText = this->_text;
-    futureText.setString(futureStr);
-
-    const float maxAllowedWidth = this->getBoxBorder().size.x - 10.f;
-    if (futureText.getLocalBounds().size.x < maxAllowedWidth)
+    const sf::String full = displayString();
+    const float localX = pos.x;
+    std::size_t bestIdx = _scrollOffset;
+    float bestDist = 1e9f;
+    for (std::size_t i = _scrollOffset; i <= full.getSize(); ++i)
     {
-        current = futureStr;
-        ++this->_caretPos;
-        const auto utf8 = current.toUtf8();
-        this->_inputText.assign(reinterpret_cast<const char *>(utf8.data()), utf8.size());
-        this->_text.setString(current);
+        const float cx = caretXForIndex(i);
+        const float d = std::abs(cx - localX);
+        if (d < bestDist)
+        {
+            bestDist = d;
+            bestIdx = i;
+        }
+        if (cx > localX + 20.f)
+            break;
     }
+    _caretPos = bestIdx;
+    moveCaret();
 }
 
-void inputBox::handleTextEntered(const sf::Event::TextEntered &textEntered)
+void inputBox::handleEvent(const sf::Event &event)
 {
-    char32_t codeCharacter = textEntered.unicode;
-    this->inputCharacter(codeCharacter);
+    if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
+    {
+        if (mouse->button == sf::Mouse::Button::Left)
+            handleMouseClick({static_cast<float>(mouse->position.x), static_cast<float>(mouse->position.y)});
+        return;
+    }
 
-    this->moveCaret();
+    if (!_isFocused)
+        return;
+
+    if (const auto *key = event.getIf<sf::Event::KeyPressed>())
+        handleKeyPressed(*key);
+    else if (const auto *text = event.getIf<sf::Event::TextEntered>())
+        handleTextEntered(*text);
 }
 
 void inputBox::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
     if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
     {
-        if (mouse->button == sf::Mouse::Button::Left && this->getBoxBorder().contains(window.mapPixelToCoords(mouse->position)))
-        {
-            this->setFocus(true);
+        if (mouse->button == sf::Mouse::Button::Left)
             handleMouseClick(window.mapPixelToCoords(mouse->position));
-            return;
-        }
-    }
-    handleEvent(event);
-}
-
-void inputBox::handleEvent(const sf::Event &event)
-{
-    if (!this->_isFocused)
-    {
         return;
     }
 
+    if (!_isFocused)
+        return;
+
     if (const auto *key = event.getIf<sf::Event::KeyPressed>())
+        handleKeyPressed(*key);
+    else if (const auto *text = event.getIf<sf::Event::TextEntered>())
+        handleTextEntered(*text);
+}
+
+void inputBox::draw(sf::RenderWindow &window) const
+{
+    const auto colors = uiTheme::palette(_darkTheme);
+
+    // Subtle focus halo
+    if (_isFocused)
     {
-        this->handleKeyPressed(key->code);
+        roundedRectangle halo({_box.getSize().x + 6.f, _box.getSize().y + 6.f}, 15.f);
+        halo.setPosition({_box.getPosition().x - 3.f, _box.getPosition().y - 3.f});
+        sf::Color glow = colors.accent;
+        glow.a = _darkTheme ? 55 : 35;
+        halo.setFillColor(glow);
+        window.draw(halo);
     }
-    else if (const auto *textEntered = event.getIf<sf::Event::TextEntered>())
+
+    roundedRectangle rounded(_box.getSize(), 12.f);
+    rounded.setPosition(_box.getPosition());
+    rounded.setFillColor(colors.inputBg);
+    rounded.setOutlineThickness(_isFocused ? 1.8f : 1.1f);
+    rounded.setOutlineColor(_isFocused ? colors.borderFocus : colors.border);
+    window.draw(rounded);
+
+    if (_inputText.empty() && !_placeholder.isEmpty())
     {
-        this->handleTextEntered(*textEntered);
+        sf::Text ph(_text.getFont(), _placeholder, _fontSize);
+        ph.setFillColor(colors.subtle);
+        const float y = _box.getPosition().y + (_box.getSize().y - static_cast<float>(_fontSize)) * 0.5f - 3.f;
+        ph.setPosition({_box.getPosition().x + 16.f, y});
+        window.draw(ph);
+    }
+    else
+    {
+        window.draw(_text);
+    }
+
+    if (_isFocused)
+        _caret.draw(window);
+
+    if (_masked && _showMaskToggle)
+    {
+        const sf::FloatRect tb = toggleBounds();
+        const bool hovered = uiTheme::isHovered(window, tb);
+        roundedRectangle btn(tb.size, 8.f);
+        btn.setPosition(tb.position);
+        btn.setFillColor(hovered ? colors.accentSoft : colors.cardRaised);
+        window.draw(btn);
+
+        sf::Text toggleLabel(_text.getFont(),
+                             localizedString(_language, _revealed ? "Hide" : "Show"),
+                             13);
+        toggleLabel.setFillColor(hovered ? colors.accent : colors.muted);
+        uiTheme::centerTextInRect(toggleLabel, tb);
+        window.draw(toggleLabel);
     }
 }

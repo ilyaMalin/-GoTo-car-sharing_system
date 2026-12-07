@@ -6,8 +6,8 @@
 class signUp : public formScreen
 {
 public:
-    signUp(referenceSwitch &, sf::Vector2f, sf::Vector2f, const sf::Font &);
-    void handleButtonAction(STATEWIN) override;
+    signUp(referenceSwitch &refSwitch, sf::Vector2f boxSize, sf::Vector2f boxPosition, const sf::Font &font);
+    void handleButtonAction(STATEWIN target) override;
 };
 
 #endif

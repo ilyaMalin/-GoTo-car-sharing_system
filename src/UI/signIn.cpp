@@ -2,15 +2,18 @@
 #include "db/AuthService.hpp"
 #include "referenceSwitch.hpp"
 
-signIn::signIn(referenceSwitch &refSwitch, sf::Vector2f boxSize, sf::Vector2f boxPosition, const sf::Font &font)
-    : formScreen(refSwitch, font, "Welcome back", {0.f, 255.f})
+signIn::signIn(referenceSwitch &refSwitch, sf::Vector2f /*boxSize*/, sf::Vector2f /*boxPosition*/, const sf::Font &font)
+    : formScreen(refSwitch, font, "Welcome back", "Sign in to continue your trips", 470.f)
 {
-    const float fieldStep = boxSize.y * (1.f + CHARSCALEINTOBOX) + 45.f;
+    addField("Login", false);
+    addField("Password", true);
 
-    addField(boxSize, boxPosition, font, "Login");
-    addField(boxSize, {boxPosition.x, boxPosition.y + fieldStep}, font, "Password");
-    addReference(font, "Don't have an account? Sign Up", static_cast<unsigned int>(boxSize.y * CHARSCALEINTOBOX * 0.6f), {boxPosition.x, boxPosition.y + fieldStep + boxSize.y + 25.f}, STATEWIN::SIGNUP);
-    addButton(font, "Sign in", 24, {boxPosition.x, boxPosition.y + fieldStep * 2.f}, {boxSize.x, 60.f}, STATEWIN::PROFILE);
+    const float x = cardPosition().x + 40.f;
+    const float w = cardWidth() - 80.f;
+    const float btnY = cardPosition().y + 340.f;
+
+    addButton(font, "Sign in", 17, {x, btnY}, {w, 48.f}, STATEWIN::PROFILE, ButtonStyle::Primary);
+    addReference(font, "Don't have an account? Sign Up", 14, {x, btnY + 64.f}, STATEWIN::SIGNUP);
 }
 
 void signIn::handleButtonAction(STATEWIN target)

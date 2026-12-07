@@ -2,10 +2,7 @@
 #define PROFILE_HPP
 
 #include "display.hpp"
-#include "roundedRectangle.hpp"
 #include "user/User.hpp"
-#include <SFML/Graphics/CircleShape.hpp>
-#include <SFML/Graphics/RectangleShape.hpp>
 #include <SFML/Graphics/Text.hpp>
 #include <string>
 #include <vector>
@@ -13,26 +10,28 @@
 class profile : public display
 {
 private:
-    sf::Text _title;
-    sf::Text _findRideHeading;
-    sf::Text _findRideDescription;
-
-    roundedRectangle _findRideCard;
-    roundedRectangle _findRideAccent;
-
-    std::vector<roundedRectangle> _sections;
-    std::vector<sf::Text> _sectionTitles;
-    std::vector<sf::Text> _sectionContents;
-
-    void addSection(const sf::Font &, const std::string &, const std::string &, sf::Vector2f, sf::Vector2f);
+    const sf::Font &_font;
+    std::string _displayName;
+    std::string _phoneText;
+    std::string _emailText;
+    std::string _balanceText;
+    std::string _licenseLine1;
+    std::string _licenseLine2;
+    std::string _licenseStatusKey = "Not added";
+    bool _licenseValid = false;
+    bool _licenseAdded = false;
+    std::string _historyLine1;
+    std::string _historyLine2;
+    std::string _settingsLine1;
+    std::string _settingsLine2;
 
 public:
-    profile(referenceSwitch &, const sf::Font &);
+    profile(referenceSwitch &refSwitch, const sf::Font &font);
 
-    void setUser(const User *);
-    void draw(sf::RenderWindow &) const override;
+    void setUser(const User *user);
+    void draw(sf::RenderWindow &window) const override;
     void update() override;
-    void handleEvent(const sf::Event &, const sf::RenderWindow &) override;
+    void handleEvent(const sf::Event &event, const sf::RenderWindow &window) override;
 };
 
 #endif

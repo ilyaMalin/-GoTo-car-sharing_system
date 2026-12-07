@@ -1,206 +1,262 @@
 #include "profile.hpp"
-
 #include "Localization.hpp"
 #include "UiTheme.hpp"
 #include "referenceSwitch.hpp"
 
+#include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Window/Mouse.hpp>
 #include <algorithm>
+#include <cctype>
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 
-namespace
+profile::profile(referenceSwitch &refSwitch, const sf::Font &font)
+    : display(refSwitch),
+      _font(font)
 {
-    sf::String asSfString(const std::string &text)
-    {
-        return sf::String::fromUtf8(text.begin(), text.end());
-    }
-}
+    // Hero buttons
+    addButton(font, "Open map", 15, {686.f, 152.f}, {172.f, 44.f}, STATEWIN::INTERACTIVE_MAP, ButtonStyle::Secondary);
+    addButton(font, "Search address", 15, {870.f, 152.f}, {172.f, 44.f}, STATEWIN::ADDRESS_SEARCH, ButtonStyle::Secondary);
 
-profile::profile(referenceSwitch &referenceSwitch, const sf::Font &font)
-    : display(referenceSwitch),
-      _title(font, "My Profile", 58),
-      _findRideHeading(font, "Find your next ride", 24),
-      _findRideDescription(font, "Explore nearby cars on the interactive map", 16),
-      _findRideCard({640.f, 150.f}, 24.f),
-      _findRideAccent({7.f, 92.f}, 4.f)
-{
-    _title.setPosition({80.f, 48.f});
+    // Personal info quick edit
+    addButton(font, "Manage", 14, {924.f, 309.f}, {116.f, 40.f}, STATEWIN::SETTINGS, ButtonStyle::Secondary);
 
-    _findRideCard.setPosition({80.f, 350.f});
-    _findRideAccent.setPosition({108.f, 379.f});
-    _findRideHeading.setPosition({134.f, 372.f});
-    _findRideDescription.setPosition({134.f, 444.f});
-
-    addSection(font, "Personal information", "", {80.f, 150.f}, {640.f, 180.f});
-    addSection(font, "Wallet", "", {80.f, 530.f}, {300.f, 200.f});
-    addSection(font, "Driver license", "", {420.f, 530.f}, {300.f, 200.f});
-    addSection(font, "Rental history", "", {80.f, 760.f}, {300.f, 200.f});
-    addSection(font, "Settings", "", {420.f, 760.f}, {300.f, 200.f});
-
-    addButton(font, "Find a car", 18, {498.f, 398.f}, {192.f, 52.f}, STATEWIN::MAP);
-    addButton(font, "Top up", 17, {100.f, 676.f}, {260.f, 40.f}, STATEWIN::WALLET);
-    addButton(font, "Manage license", 16, {440.f, 676.f}, {260.f, 40.f}, STATEWIN::DRIVER_LICENSE);
-    addButton(font, "View history", 17, {100.f, 906.f}, {260.f, 40.f}, STATEWIN::RENTAL_HISTORY);
-    addButton(font, "Open Settings", 17, {440.f, 906.f}, {260.f, 40.f}, STATEWIN::SETTINGS);
-    addButton(font, "Log out", 22, {80.f, 1035.f}, {640.f, 62.f}, STATEWIN::SIGNIN);
+    // Bento card action buttons
+    addButton(font, "Top up", 15, {308.f, 530.f}, {332.f, 40.f}, STATEWIN::WALLET, ButtonStyle::Primary);
+    addButton(font, "Manage license", 15, {708.f, 530.f}, {332.f, 40.f}, STATEWIN::DRIVER_LICENSE, ButtonStyle::Secondary);
+    addButton(font, "View history", 15, {308.f, 726.f}, {332.f, 40.f}, STATEWIN::RENTAL_HISTORY, ButtonStyle::Secondary);
+    addButton(font, "Open Settings", 15, {708.f, 726.f}, {332.f, 40.f}, STATEWIN::SETTINGS, ButtonStyle::Secondary);
 
     setUser(nullptr);
 }
 
 void profile::setUser(const User *user)
 {
-    if (_sectionContents.size() < 5)
-        return;
-
-    const std::string language = _referenceSwitch.language();
+    const std::string &lang = _referenceSwitch.language();
     if (!user)
     {
-        _sectionContents[0].setString(asSfString(
-            localizedText(language, "Name: ") + localizedText(language, "Not specified") + "\n" +
-            localizedText(language, "Phone: ") + localizedText(language, "Not specified") + "\n" +
-            localizedText(language, "Email: ") + localizedText(language, "Not specified")));
-        _sectionContents[1].setString(asSfString(localizedText(language, "Balance: ") + "0.00 BYN"));
-        _sectionContents[2].setString(localizedString(language, "Not added"));
-        _sectionContents[3].setString(asSfString(localizedText(language, "Trips: ") + "0"));
-        _sectionContents[4].setString(asSfString(
-            localizedText(language, "Language: ") + "RU\n" +
-            localizedText(language, "Notifications: ") + localizedText(language, "On")));
+        _displayName = "Guest";
+        _phoneText = localizedText(lang, "Not specified");
+        _emailText = localizedText(lang, "Not specified");
+        _balanceText = "0.00 BYN";
+        _licenseAdded = false;
+        _licenseValid = false;
+        _licenseStatusKey = "Not added";
+        _licenseLine1 = localizedText(lang, "Not added");
+        _licenseLine2 = localizedText(lang, "Add your driving document to unlock car rentals");
+        _historyLine1 = localizedText(lang, "Completed trips: ") + "0";
+        _historyLine2 = localizedText(lang, "Spent: ") + "0.00 BYN";
+        _settingsLine1 = localizedText(lang, "Language: ") + "RU  ·  " + localizedText(lang, "Theme") + ": " + localizedText(lang, "Light");
+        _settingsLine2 = localizedText(lang, "Notifications: ") + localizedText(lang, "On");
         return;
     }
 
     const std::string fullName = user->profile().fullName();
-    const std::string name = (fullName.empty() || fullName == " ") ? user->getLogin() : fullName;
-    const std::string phone = user->profile().phone().empty()
-                                  ? localizedText(language, "Not specified")
-                                  : user->profile().phone();
-    const std::string email = user->profile().email().empty()
-                                  ? localizedText(language, "Not specified")
-                                  : user->profile().email();
+    _displayName = (fullName.empty() || fullName == " ") ? user->getLogin() : fullName;
+    _phoneText = user->profile().phone().empty() ? localizedText(lang, "Not specified") : user->profile().phone();
+    _emailText = user->profile().email().empty() ? localizedText(lang, "Not specified") : user->profile().email();
 
-    _sectionContents[0].setString(asSfString(
-        localizedText(language, "Name: ") + name + "\n" +
-        localizedText(language, "Phone: ") + phone + "\n" +
-        localizedText(language, "Email: ") + email));
+    std::ostringstream bal;
+    bal << std::fixed << std::setprecision(2) << user->wallet().balance() << " BYN";
+    _balanceText = bal.str();
 
-    std::ostringstream balance;
-    balance << localizedText(language, "Balance: ") << std::fixed << std::setprecision(2)
-            << user->wallet().balance() << " BYN";
-    _sectionContents[1].setString(asSfString(balance.str()));
-
-    if (user->license().number().empty())
+    _licenseAdded = !user->license().number().empty();
+    if (!_licenseAdded)
     {
-        _sectionContents[2].setString(localizedString(language, "Not added"));
+        _licenseValid = false;
+        _licenseStatusKey = "Not added";
+        _licenseLine1 = localizedText(lang, "Not added");
+        _licenseLine2 = localizedText(lang, "Add your driving document to unlock car rentals");
     }
     else
     {
-        _sectionContents[2].setString(asSfString(
-            localizedText(language, "Categories: ") + user->license().categories() + "\n" +
-            localizedText(language, "Expires: ") + std::to_string(user->license().expiryYear())));
+        const std::time_t now = std::time(nullptr);
+        const std::tm *local = std::localtime(&now);
+        const int year = local ? local->tm_year + 1900 : 2026;
+        _licenseValid = user->license().isValid(year);
+        _licenseStatusKey = _licenseValid ? "Valid" : "Expired";
+        _licenseLine1 = localizedText(lang, "Categories: ") + user->license().categories();
+        _licenseLine2 = localizedText(lang, "Expires: ") + std::to_string(user->license().expiryYear());
     }
 
     const auto &records = user->history().records();
     const auto completed = static_cast<std::size_t>(std::count_if(records.begin(), records.end(),
-                                                                  [](const RentalRecord &record)
-                                                                  { return !record.active(); }));
-    std::ostringstream history;
-    history << localizedText(language, "Completed trips: ") << completed
-            << "\n"
-            << localizedText(language, "Spent: ") << std::fixed << std::setprecision(2)
-            << user->history().totalSpent() << " BYN";
-    _sectionContents[3].setString(asSfString(history.str()));
+                                                                  [](const RentalRecord &r) { return !r.active(); }));
+    std::ostringstream hist2;
+    hist2 << localizedText(lang, "Spent: ") << std::fixed << std::setprecision(2)
+          << user->history().totalSpent() << " BYN";
+    _historyLine1 = localizedText(lang, "Completed trips: ") + std::to_string(completed);
+    _historyLine2 = hist2.str();
 
-    _sectionContents[4].setString(asSfString(
-        localizedText(language, "Language: ") + (user->settings().language == "ru" ? "RU" : "EN") +
-        "\n" + localizedText(language, "Notifications: ") +
-        localizedText(language, user->settings().notifications ? "On" : "Off")));
-}
-
-void profile::addSection(const sf::Font &font, const std::string &title, const std::string &content,
-                         sf::Vector2f position, sf::Vector2f size)
-{
-    roundedRectangle section(size, 22.f);
-    section.setPosition(position);
-    _sections.push_back(section);
-
-    sf::Text sectionTitle(font, localizedString(_referenceSwitch.language(), title), 26);
-    sectionTitle.setPosition({position.x + 22.f, position.y + 18.f});
-    _sectionTitles.push_back(sectionTitle);
-
-    sf::Text sectionContent(font, content, 19);
-    sectionContent.setPosition({position.x + 22.f, position.y + 70.f});
-    _sectionContents.push_back(sectionContent);
-}
-
-void profile::draw(sf::RenderWindow &window) const
-{
-    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
-
-    auto title = _title;
-    title.setFillColor(colors.text);
-    window.draw(title);
-
-    auto mapCard = _findRideCard;
-    mapCard.setFillColor(colors.card);
-    mapCard.setOutlineThickness(1.5f);
-    mapCard.setOutlineColor(colors.border);
-    window.draw(mapCard);
-
-    auto mapAccent = _findRideAccent;
-    mapAccent.setFillColor(colors.accent);
-    window.draw(mapAccent);
-
-    auto mapHeading = _findRideHeading;
-    mapHeading.setFillColor(colors.text);
-    window.draw(mapHeading);
-    auto mapDescription = _findRideDescription;
-    mapDescription.setFillColor(colors.muted);
-    window.draw(mapDescription);
-
-    for (const auto &section : _sections)
-    {
-        auto card = section;
-        card.setFillColor(colors.card);
-        card.setOutlineThickness(1.4f);
-        card.setOutlineColor(colors.border);
-        window.draw(card);
-    }
-
-    for (const auto &titleText : _sectionTitles)
-    {
-        auto text = titleText;
-        text.setFillColor(colors.text);
-        window.draw(text);
-    }
-    for (const auto &content : _sectionContents)
-    {
-        auto text = content;
-        text.setFillColor(colors.muted);
-        window.draw(text);
-    }
-
-    drawButtons(window);
+    _settingsLine1 = localizedText(lang, "Language: ") + (user->settings().language == "ru" ? "RU" : "EN") +
+                     "  ·  " + localizedText(lang, "Theme") + ": " +
+                     localizedText(lang, user->settings().darkTheme ? "Dark" : "Light");
+    _settingsLine2 = localizedText(lang, "Notifications: ") +
+                     localizedText(lang, user->settings().notifications ? "On" : "Off");
 }
 
 void profile::update()
 {
     syncLanguage();
-    const std::string language = _referenceSwitch.language();
-    _title.setString(localizedString(language, "My Profile"));
-    _findRideHeading.setString(localizedString(language, "Find your next ride"));
-    _findRideDescription.setString(localizedString(language, "Explore nearby cars on the interactive map"));
-
-    static const char *sectionKeys[] = {
-        "Personal information", "Wallet", "Driver license", "Rental history", "Settings"};
-    for (std::size_t i = 0; i < _sectionTitles.size(); ++i)
-    {
-        _sectionTitles[i].setString(localizedString(language, sectionKeys[i]));
-        if (i == 2)
-            _sectionTitles[i].setCharacterSize(language == "ru" ? 21u : 26u);
-    }
     setUser(_referenceSwitch.currentUser());
 }
 
 void profile::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
+    if (handleSidebarEvent(event, window))
+        return;
     handleButtonsEvent(event, window);
+}
+
+void profile::draw(sf::RenderWindow &window) const
+{
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const auto colors = uiTheme::palette(dark);
+    const std::string &lang = _referenceSwitch.language();
+
+    drawSidebar(window, _font, STATEWIN::PROFILE);
+    drawHeader(window, _font, "My Profile", "Overview");
+
+    // 1. Hero Banner Card
+    const sf::Vector2f heroPos{uiTheme::ContentLeft, 108.f};
+    const sf::Vector2f heroSize{uiTheme::ContentWidth, 136.f};
+    uiTheme::drawShadowedCard(window, heroPos, heroSize, 20.f,
+                              colors.accent, colors.accent, 0.f, colors.shadow);
+
+    sf::Text heroTitle(_font, localizedString(lang, "Find your next ride"), 22);
+    heroTitle.setStyle(sf::Text::Bold);
+    heroTitle.setFillColor(colors.accentText);
+    heroTitle.setPosition({heroPos.x + 28.f, heroPos.y + 34.f});
+    window.draw(heroTitle);
+
+    sf::Text heroDesc(_font, localizedString(lang, "Explore nearby cars on the interactive map"), 14);
+    sf::Color softWhite = colors.accentText;
+    softWhite.a = 215;
+    heroDesc.setFillColor(softWhite);
+    heroDesc.setPosition({heroPos.x + 28.f, heroPos.y + 68.f});
+    window.draw(heroDesc);
+
+    // 2. Personal Information Card
+    const sf::Vector2f infoPos{uiTheme::ContentLeft, 264.f};
+    const sf::Vector2f infoSize{uiTheme::ContentWidth, 128.f};
+    uiTheme::drawShadowedCard(window, infoPos, infoSize, 18.f,
+                              colors.card, colors.border, 1.f, colors.shadow);
+
+    sf::CircleShape avatar(30.f);
+    avatar.setPosition({infoPos.x + 24.f, infoPos.y + 34.f});
+    avatar.setFillColor(colors.accentSoft);
+    window.draw(avatar);
+
+    std::string initial = "?";
+    if (!_displayName.empty())
+        initial = std::string(1, static_cast<char>(std::toupper(static_cast<unsigned char>(_displayName[0]))));
+    sf::Text avatarChar(_font, uiTheme::utf8(initial), 24);
+    avatarChar.setStyle(sf::Text::Bold);
+    avatarChar.setFillColor(colors.accent);
+    uiTheme::centerTextInRect(avatarChar, avatar.getGlobalBounds());
+    window.draw(avatarChar);
+
+    sf::Text infoHeading(_font, localizedString(lang, "Personal information"), 13);
+    infoHeading.setFillColor(colors.muted);
+    infoHeading.setPosition({infoPos.x + 104.f, infoPos.y + 22.f});
+    window.draw(infoHeading);
+
+    sf::Text userName(_font, uiTheme::utf8(_displayName), 21);
+    userName.setStyle(sf::Text::Bold);
+    userName.setFillColor(colors.text);
+    userName.setPosition({infoPos.x + 104.f, infoPos.y + 42.f});
+    window.draw(userName);
+
+    const std::string contactLine =
+        localizedText(lang, "Phone: ") + _phoneText + "   ·   " +
+        localizedText(lang, "Email: ") + _emailText;
+    sf::Text contactText(_font, uiTheme::utf8(contactLine), 14);
+    contactText.setFillColor(colors.muted);
+    contactText.setPosition({infoPos.x + 104.f, infoPos.y + 76.f});
+    window.draw(contactText);
+
+    // 3. Bento 2x2 Grid
+    const float cardW = 380.f;
+    const float cardH = 176.f;
+    const sf::Vector2f walletPos{uiTheme::ContentLeft, 412.f};
+    const sf::Vector2f licensePos{uiTheme::ContentLeft + cardW + 20.f, 412.f};
+    const sf::Vector2f historyPos{uiTheme::ContentLeft, 608.f};
+    const sf::Vector2f settingsPos{uiTheme::ContentLeft + cardW + 20.f, 608.f};
+
+    // Wallet Card
+    uiTheme::drawShadowedCard(window, walletPos, {cardW, cardH}, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+    sf::Text wTitle(_font, localizedString(lang, "Wallet"), 16);
+    wTitle.setStyle(sf::Text::Bold);
+    wTitle.setFillColor(colors.text);
+    wTitle.setPosition({walletPos.x + 24.f, walletPos.y + 20.f});
+    window.draw(wTitle);
+
+    sf::Text wBal(_font, uiTheme::utf8(_balanceText), 28);
+    wBal.setStyle(sf::Text::Bold);
+    wBal.setFillColor(colors.accent);
+    wBal.setPosition({walletPos.x + 24.f, walletPos.y + 52.f});
+    window.draw(wBal);
+
+    sf::Text wSub(_font, localizedString(lang, "Available for trips"), 13);
+    wSub.setFillColor(colors.muted);
+    wSub.setPosition({walletPos.x + 24.f, walletPos.y + 88.f});
+    window.draw(wSub);
+
+    // Driver License Card
+    uiTheme::drawShadowedCard(window, licensePos, {cardW, cardH}, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+    sf::Text lTitle(_font, localizedString(lang, "Driver license"), 16);
+    lTitle.setStyle(sf::Text::Bold);
+    lTitle.setFillColor(colors.text);
+    lTitle.setPosition({licensePos.x + 24.f, licensePos.y + 20.f});
+    window.draw(lTitle);
+
+    const sf::Color pillBg = !_licenseAdded ? colors.cardRaised : (_licenseValid ? colors.successSoft : colors.warningSoft);
+    const sf::Color pillFg = !_licenseAdded ? colors.muted : (_licenseValid ? colors.success : colors.warning);
+    uiTheme::drawPill(window, _font, {licensePos.x + 24.f, licensePos.y + 50.f},
+                      localizedString(lang, _licenseStatusKey), 12, pillBg, pillFg);
+
+    sf::Text lLine1(_font, uiTheme::utf8(_licenseLine1), 14);
+    lLine1.setFillColor(colors.text);
+    lLine1.setPosition({licensePos.x + 24.f, licensePos.y + 86.f});
+    window.draw(lLine1);
+
+    // Rental History Card
+    uiTheme::drawShadowedCard(window, historyPos, {cardW, cardH}, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+    sf::Text hTitle(_font, localizedString(lang, "Rental history"), 16);
+    hTitle.setStyle(sf::Text::Bold);
+    hTitle.setFillColor(colors.text);
+    hTitle.setPosition({historyPos.x + 24.f, historyPos.y + 20.f});
+    window.draw(hTitle);
+
+    sf::Text hLine1(_font, uiTheme::utf8(_historyLine1), 16);
+    hLine1.setStyle(sf::Text::Bold);
+    hLine1.setFillColor(colors.text);
+    hLine1.setPosition({historyPos.x + 24.f, historyPos.y + 56.f});
+    window.draw(hLine1);
+
+    sf::Text hLine2(_font, uiTheme::utf8(_historyLine2), 14);
+    hLine2.setFillColor(colors.muted);
+    hLine2.setPosition({historyPos.x + 24.f, historyPos.y + 84.f});
+    window.draw(hLine2);
+
+    // Settings Card
+    uiTheme::drawShadowedCard(window, settingsPos, {cardW, cardH}, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+    sf::Text sTitle(_font, localizedString(lang, "Settings"), 16);
+    sTitle.setStyle(sf::Text::Bold);
+    sTitle.setFillColor(colors.text);
+    sTitle.setPosition({settingsPos.x + 24.f, settingsPos.y + 20.f});
+    window.draw(sTitle);
+
+    sf::Text sLine1(_font, uiTheme::utf8(_settingsLine1), 14);
+    sLine1.setFillColor(colors.text);
+    sLine1.setPosition({settingsPos.x + 24.f, settingsPos.y + 58.f});
+    window.draw(sLine1);
+
+    sf::Text sLine2(_font, uiTheme::utf8(_settingsLine2), 14);
+    sLine2.setFillColor(colors.muted);
+    sLine2.setPosition({settingsPos.x + 24.f, settingsPos.y + 84.f});
+    window.draw(sLine2);
+
+    drawButtons(window);
 }

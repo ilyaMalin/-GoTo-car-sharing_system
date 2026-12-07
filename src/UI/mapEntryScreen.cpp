@@ -1,154 +1,193 @@
 #include "mapEntryScreen.hpp"
-
 #include "Localization.hpp"
 #include "UiTheme.hpp"
 #include "referenceSwitch.hpp"
 
+#include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Graphics/RectangleShape.hpp>
+#include <SFML/Window/Mouse.hpp>
+
+namespace
+{
+sf::FloatRect mapCardRect()
+{
+    return {{uiTheme::ContentLeft, 128.f}, {380.f, 452.f}};
+}
+
+sf::FloatRect addressCardRect()
+{
+    return {{uiTheme::ContentLeft + 400.f, 128.f}, {380.f, 452.f}};
+}
+} // namespace
+
 mapEntryScreen::mapEntryScreen(referenceSwitch &refSwitch, const sf::Font &font)
     : display(refSwitch),
-      _title(font, "Find a car", 58),
-      _subtitle(font, "Choose how you want to discover available cars", 22),
-      _mapCard({640.f, 330.f}, 24.f),
-      _addressCard({640.f, 300.f}, 24.f),
-      _mapBadge({194.f, 38.f}, 16.f),
-      _addressBadge({150.f, 38.f}, 16.f),
-      _mapHeading(font, "Interactive map", 30),
-      _mapDescription(font, "Explore the area and see available cars\nright where they are parked.", 19),
-      _mapStatus(font, "IN DEVELOPMENT", 15),
-      _addressHeading(font, "Search by address", 30),
-      _addressDescription(font, "Enter a pickup address and discover cars\navailable within a 200 m radius.", 19),
-      _radiusValue(font, "200 m radius", 21),
-      _miniMapBg({220.f, 220.f}, 18.f),
-      _roadOne({218.f, 10.f}),
-      _roadTwo({218.f, 10.f}),
-      _roadThree({114.f, 7.f}),
-      _mapPinOuter(24.f),
-      _mapPinInner(9.f),
-      _screenLanguage(refSwitch.language())
+      _font(font)
 {
-    _title.setPosition({80.f, 54.f});
-    _subtitle.setPosition({84.f, 127.f});
-
-    _mapCard.setPosition({80.f, 220.f});
-    _mapBadge.setPosition({112.f, 455.f});
-    _mapHeading.setPosition({112.f, 267.f});
-    _mapDescription.setPosition({112.f, 322.f});
-    _mapStatus.setPosition({130.f, 465.f});
-
-    _miniMapBg.setPosition({470.f, 275.f});
-
-    _roadOne.setOrigin({109.f, 5.f});
-    _roadOne.setPosition({580.f, 395.f});
-    _roadOne.setRotation(sf::degrees(0.f));
-
-    _roadTwo.setOrigin({109.f, 5.f});
-    _roadTwo.setPosition({610.f, 385.f});
-    _roadTwo.setRotation(sf::degrees(90.f));
-
-    _roadThree.setOrigin({0.f, 3.5f});
-    _roadThree.setPosition({525.f, 276.f});
-    _roadThree.setRotation(sf::degrees(90.f));
-
-    _mapPinOuter.setOrigin({22.f, 22.f});
-    _mapPinOuter.setPosition({610.f, 395.f});
-
-    _mapPinInner.setOrigin({8.f, 8.f});
-    _mapPinInner.setPosition({610.f, 395.f});
-
-    _addressCard.setPosition({80.f, 590.f});
-    _addressHeading.setPosition({112.f, 632.f});
-    _addressDescription.setPosition({112.f, 688.f});
-    _addressBadge.setPosition({112.f, 790.f});
-    _radiusValue.setPosition({132.f, 798.f});
-
-    addButton(font, "Open interactive map", 18, {112.f, 458.f}, {280.f, 54.f}, STATEWIN::INTERACTIVE_MAP);
-    addButton(font, "Search cars", 19, {462.f, 775.f}, {226.f, 56.f}, STATEWIN::ADDRESS_SEARCH);
-    addButton(font, "Back to profile", 22, {80.f, 1010.f}, {640.f, 60.f}, STATEWIN::PROFILE);
-    applyLanguage();
-}
-
-void mapEntryScreen::applyLanguage()
-{
-    const std::string &language = _referenceSwitch.language();
-    _title.setString(localizedString(language, "Find a car"));
-    _subtitle.setString(localizedString(language, "Choose how you want to discover available cars"));
-    _mapHeading.setString(localizedString(language, "Interactive map"));
-    _mapDescription.setString(localizedString(language, "Explore the area and see available cars\nright where they are parked."));
-    _mapStatus.setString(localizedString(language, "Cars on the map"));
-    _addressHeading.setString(localizedString(language, "Search by address"));
-    _addressDescription.setString(localizedString(language, "Enter a pickup address and discover cars\navailable within a 200 m radius."));
-    _radiusValue.setString(localizedString(language, "200 m radius"));
-    _screenLanguage = language;
-}
-
-void mapEntryScreen::draw(sf::RenderWindow &window) const
-{
-
-    const auto colors = uiTheme::palette(_referenceSwitch.isDarkTheme());
-    auto drawText = [&](const sf::Text &source, sf::Color color)
-    {
-        auto text = source;
-        text.setFillColor(color);
-        window.draw(text);
-    };
-    auto drawCard = [&](const roundedRectangle &source)
-    {
-        auto card = source;
-        card.setFillColor(colors.card);
-        card.setOutlineThickness(1.5f);
-        card.setOutlineColor(colors.border);
-        window.draw(card);
-    };
-
-    drawCard(_mapCard);
-    drawCard(_addressCard);
-    drawText(_title, colors.text);
-    drawText(_subtitle, colors.muted);
-
-    drawText(_mapHeading, colors.text);
-    drawText(_mapDescription, colors.muted);
-
-    auto miniMap = _miniMapBg;
-    miniMap.setFillColor(_referenceSwitch.isDarkTheme() ? sf::Color{24, 33, 46, 255} : sf::Color{232, 239, 247, 255});
-    miniMap.setOutlineThickness(1.f);
-    miniMap.setOutlineColor(colors.border);
-    window.draw(miniMap);
-
-    const sf::Color roadColor = _referenceSwitch.isDarkTheme()
-                                    ? sf::Color{85, 105, 132, 190}
-                                    : sf::Color{191, 207, 224, 220};
-    for (const sf::RectangleShape *road : {&_roadOne, &_roadTwo, &_roadThree})
-    {
-        auto line = *road;
-        line.setFillColor(roadColor);
-        window.draw(line);
-    }
-    auto pinOuter = _mapPinOuter;
-    pinOuter.setFillColor(colors.accent);
-    window.draw(pinOuter);
-    auto pinInner = _mapPinInner;
-    pinInner.setFillColor(sf::Color::White);
-    window.draw(pinInner);
-
-    drawText(_addressHeading, colors.text);
-    drawText(_addressDescription, colors.muted);
-    auto addressBadge = _addressBadge;
-    addressBadge.setFillColor(colors.accentSoft);
-    addressBadge.setOutlineThickness(0.f);
-    window.draw(addressBadge);
-    drawText(_radiusValue, colors.accent);
-
-    drawButtons(window);
+    addButton(font, "Open map", 16, {uiTheme::ContentLeft + 24.f, 508.f}, {332.f, 46.f},
+              STATEWIN::INTERACTIVE_MAP, ButtonStyle::Primary);
+    addButton(font, "Search address", 16, {uiTheme::ContentLeft + 424.f, 508.f}, {332.f, 46.f},
+              STATEWIN::ADDRESS_SEARCH, ButtonStyle::Primary);
 }
 
 void mapEntryScreen::update()
 {
     syncLanguage();
-    if (_screenLanguage != _referenceSwitch.language())
-        applyLanguage();
 }
 
 void mapEntryScreen::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
-    handleButtonsEvent(event, window);
+    if (handleSidebarEvent(event, window))
+        return;
+
+    if (handleButtonsEvent(event, window))
+        return;
+
+    if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
+    {
+        if (mouse->button == sf::Mouse::Button::Left)
+        {
+            const sf::Vector2f pos = window.mapPixelToCoords(mouse->position);
+            if (mapCardRect().contains(pos))
+            {
+                _referenceSwitch.setStateWin(STATEWIN::INTERACTIVE_MAP);
+                return;
+            }
+            if (addressCardRect().contains(pos))
+            {
+                _referenceSwitch.setStateWin(STATEWIN::ADDRESS_SEARCH);
+                return;
+            }
+        }
+    }
+}
+
+void mapEntryScreen::draw(sf::RenderWindow &window) const
+{
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const auto colors = uiTheme::palette(dark);
+    const std::string &lang = _referenceSwitch.language();
+    const sf::Vector2f mouse = uiTheme::mousePos(window);
+
+    drawSidebar(window, _font, STATEWIN::MAP);
+    drawHeader(window, _font, "Find a car", "Choose how you want to find available cars");
+
+    // 1. Interactive Map Card
+    const sf::FloatRect mc = mapCardRect();
+    const bool mHover = mc.contains(mouse);
+    uiTheme::drawShadowedCard(window, mc.position, mc.size, 20.f, colors.card,
+                              mHover ? colors.accent : colors.border, mHover ? 1.8f : 1.f, colors.shadow);
+
+    // Mini-map illustration
+    const sf::Vector2f previewPos{mc.position.x + 24.f, mc.position.y + 24.f};
+    const sf::Vector2f previewSize{mc.size.x - 48.f, 200.f};
+    roundedRectangle miniMap(previewSize, 14.f);
+    miniMap.setPosition(previewPos);
+    miniMap.setFillColor(colors.cardRaised);
+    miniMap.setOutlineThickness(1.f);
+    miniMap.setOutlineColor(colors.border);
+    window.draw(miniMap);
+
+    // Decorative streets
+    sf::RectangleShape r1({previewSize.x - 24.f, 6.f});
+    r1.setPosition({previewPos.x + 12.f, previewPos.y + 62.f});
+    r1.setFillColor(colors.border);
+    window.draw(r1);
+
+    sf::RectangleShape r2({previewSize.x - 24.f, 6.f});
+    r2.setPosition({previewPos.x + 12.f, previewPos.y + 136.f});
+    r2.setFillColor(colors.border);
+    window.draw(r2);
+
+    sf::RectangleShape r3({6.f, previewSize.y - 24.f});
+    r3.setPosition({previewPos.x + 116.f, previewPos.y + 12.f});
+    r3.setFillColor(colors.border);
+    window.draw(r3);
+
+    sf::RectangleShape r4({6.f, previewSize.y - 24.f});
+    r4.setPosition({previewPos.x + 236.f, previewPos.y + 12.f});
+    r4.setFillColor(colors.border);
+    window.draw(r4);
+
+    // Location pin
+    sf::CircleShape halo(28.f);
+    halo.setPosition({previewPos.x + 150.f, previewPos.y + 72.f});
+    sf::Color hCol = colors.accent;
+    hCol.a = 45;
+    halo.setFillColor(hCol);
+    window.draw(halo);
+
+    sf::CircleShape pinOuter(14.f);
+    pinOuter.setPosition({previewPos.x + 164.f, previewPos.y + 86.f});
+    pinOuter.setFillColor(colors.accent);
+    window.draw(pinOuter);
+
+    sf::CircleShape pinInner(5.5f);
+    pinInner.setPosition({previewPos.x + 172.5f, previewPos.y + 94.5f});
+    pinInner.setFillColor(colors.accentText);
+    window.draw(pinInner);
+
+    uiTheme::drawPill(window, _font, {previewPos.x + 14.f, previewPos.y + 14.f},
+                      localizedString(lang, "Map"), 12, colors.accentSoft, colors.accent);
+
+    sf::Text mHead(_font, localizedString(lang, "Interactive map"), 20);
+    mHead.setStyle(sf::Text::Bold);
+    mHead.setFillColor(colors.text);
+    mHead.setPosition({mc.position.x + 24.f, mc.position.y + 244.f});
+    window.draw(mHead);
+
+    sf::Text mDesc(_font, localizedString(lang, "Pan, zoom and click nearby cars directly on the map"), 14);
+    mDesc.setFillColor(colors.muted);
+    mDesc.setPosition({mc.position.x + 24.f, mc.position.y + 278.f});
+    window.draw(mDesc);
+
+    // 2. Address Search Card
+    const sf::FloatRect ac = addressCardRect();
+    const bool aHover = ac.contains(mouse);
+    uiTheme::drawShadowedCard(window, ac.position, ac.size, 20.f, colors.card,
+                              aHover ? colors.accent : colors.border, aHover ? 1.8f : 1.f, colors.shadow);
+
+    const sf::Vector2f aPreviewPos{ac.position.x + 24.f, ac.position.y + 24.f};
+    roundedRectangle addrBg(previewSize, 14.f);
+    addrBg.setPosition(aPreviewPos);
+    addrBg.setFillColor(colors.cardRaised);
+    addrBg.setOutlineThickness(1.f);
+    addrBg.setOutlineColor(colors.border);
+    window.draw(addrBg);
+
+    // Radar rings illustration
+    const sf::Vector2f radarCenter{aPreviewPos.x + previewSize.x * 0.5f, aPreviewPos.y + previewSize.y * 0.5f};
+    for (int ring = 3; ring >= 1; --ring)
+    {
+        const float rad = static_cast<float>(ring) * 26.f;
+        sf::CircleShape circle(rad);
+        circle.setPosition({radarCenter.x - rad, radarCenter.y - rad});
+        circle.setFillColor(sf::Color::Transparent);
+        circle.setOutlineThickness(1.5f);
+        sf::Color rc = colors.accent;
+        rc.a = static_cast<std::uint8_t>(110 - ring * 25);
+        circle.setOutlineColor(rc);
+        window.draw(circle);
+    }
+
+    sf::CircleShape centerDot(8.f);
+    centerDot.setPosition({radarCenter.x - 8.f, radarCenter.y - 8.f});
+    centerDot.setFillColor(colors.accent);
+    window.draw(centerDot);
+
+    uiTheme::drawPill(window, _font, {aPreviewPos.x + 14.f, aPreviewPos.y + 14.f},
+                      localizedString(lang, "200 m radius"), 12, colors.successSoft, colors.success);
+
+    sf::Text aHead(_font, localizedString(lang, "Search by address"), 20);
+    aHead.setStyle(sf::Text::Bold);
+    aHead.setFillColor(colors.text);
+    aHead.setPosition({ac.position.x + 24.f, ac.position.y + 244.f});
+    window.draw(aHead);
+
+    sf::Text aDesc(_font, localizedString(lang, "Type a street or landmark to find cars within 200 m"), 14);
+    aDesc.setFillColor(colors.muted);
+    aDesc.setPosition({ac.position.x + 24.f, ac.position.y + 278.f});
+    window.draw(aDesc);
+
+    drawButtons(window);
 }

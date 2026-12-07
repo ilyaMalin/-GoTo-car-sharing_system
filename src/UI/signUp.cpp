@@ -3,16 +3,19 @@
 #include "referenceSwitch.hpp"
 #include "user/UserValidator.hpp"
 
-signUp::signUp(referenceSwitch &referenceSwitch, sf::Vector2f boxSize, sf::Vector2f boxPosition, const sf::Font &font)
-    : formScreen(referenceSwitch, font, "Create account", {0.f, 255.f})
+signUp::signUp(referenceSwitch &refSwitch, sf::Vector2f /*boxSize*/, sf::Vector2f /*boxPosition*/, const sf::Font &font)
+    : formScreen(refSwitch, font, "Create account", "Create your GoTo account", 560.f)
 {
-    const float fieldStep = boxSize.y * (1.f + CHARSCALEINTOBOX) + 45.f;
+    addField("Login", false);
+    addField("Password", true);
+    addField("Phone number", false, "Optional");
 
-    addField(boxSize, boxPosition, font, "Login");
-    addField(boxSize, {boxPosition.x, boxPosition.y + fieldStep}, font, "Password");
-    addField(boxSize, {boxPosition.x, boxPosition.y + 2.f * fieldStep}, font, "Phone number");
-    addReference(font, "Already have an account? Sign In", static_cast<unsigned int>(boxSize.y * CHARSCALEINTOBOX * 0.6f), {boxPosition.x, boxPosition.y + fieldStep * 2.f + boxSize.y + 25.f}, STATEWIN::SIGNIN);
-    addButton(font, "Create account", 24, {boxPosition.x, boxPosition.y + fieldStep * 3.f}, {boxSize.x, 60.f}, STATEWIN::PROFILE);
+    const float x = cardPosition().x + 40.f;
+    const float w = cardWidth() - 80.f;
+    const float btnY = cardPosition().y + 428.f;
+
+    addButton(font, "Create account", 17, {x, btnY}, {w, 48.f}, STATEWIN::PROFILE, ButtonStyle::Primary);
+    addReference(font, "Already have an account? Sign In", 14, {x, btnY + 64.f}, STATEWIN::SIGNIN);
 }
 
 void signUp::handleButtonAction(STATEWIN target)

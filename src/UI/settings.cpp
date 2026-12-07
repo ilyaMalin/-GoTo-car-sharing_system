@@ -1,140 +1,69 @@
 #include "settings.hpp"
+#include "Localization.hpp"
+#include "UiTheme.hpp"
 #include "referenceSwitch.hpp"
 #include "user/User.hpp"
 #include "user/UserValidator.hpp"
-#include "Localization.hpp"
-#include "UiTheme.hpp"
 
+#include <SFML/Window/Keyboard.hpp>
 #include <SFML/Window/Mouse.hpp>
-#include <string>
 
 namespace
 {
-    sf::Color primaryTextColor(bool dark)
-    {
-        return uiTheme::palette(dark).text;
-    }
-    sf::Color secondaryTextColor(bool dark)
-    {
-        return uiTheme::palette(dark).muted;
-    }
+sf::FloatRect languageRuRect()
+{
+    return {{uiTheme::ContentLeft + uiTheme::ContentWidth - 156.f, 174.f}, {62.f, 34.f}};
 }
+
+sf::FloatRect languageEnRect()
+{
+    return {{uiTheme::ContentLeft + uiTheme::ContentWidth - 86.f, 174.f}, {62.f, 34.f}};
+}
+
+sf::FloatRect notificationsTrackRect()
+{
+    return {{uiTheme::ContentLeft + uiTheme::ContentWidth - 80.f, 246.f}, {56.f, 30.f}};
+}
+
+sf::FloatRect themeTrackRect()
+{
+    return {{uiTheme::ContentLeft + uiTheme::ContentWidth - 80.f, 316.f}, {56.f, 30.f}};
+}
+} // namespace
 
 settings::settings(referenceSwitch &refSwitch, const sf::Font &font)
     : display(refSwitch),
-      _title(font, "Settings", 58),
-      _subtitle(font, "Manage your preferences", 23),
-      _preferencesCard({640.f, 470.f}, 24.f),
-      _accountCard({640.f, 285.f}, 24.f),
-      _languageControl({140.f, 52.f}, 16.f),
-      _notificationsTrack({88.f, 42.f}, 21.f),
-      _themeTrack({88.f, 42.f}, 21.f),
-      _notificationsKnob(15.f),
-      _themeKnob(15.f),
-      _dividerOne({580.f, 1.5f}),
-      _dividerTwo({580.f, 1.5f}),
-      _preferencesHeading(font, "Preferences", 30),
-      _languageLabel(font, "Language", 25),
-      _languageDescription(font, "Choose your preferred language", 18),
-      _languageValue(font, "RU", 21),
-      _notificationsLabel(font, "Notifications", 25),
-      _notificationsDescription(font, "Allow application notifications", 18),
-      _themeLabel(font, "Dark theme", 25),
-      _themeDescription(font, "Use a darker application appearance", 18),
-      _accountHeading(font, "Account", 25),
-      _accountInfo(font, "Your account information", 18),
-      _phoneLabel(font, "Phone", 20),
-      _emailLabel(font, "Email address", 18)
+      _font(font)
 {
-    _title.setPosition({80.f, 55.f});
-    _subtitle.setPosition({84.f, 126.f});
+    const float fieldX = uiTheme::ContentLeft + 24.f;
+    const float fieldW = 354.f;
+    _phoneInput = std::make_unique<inputBox>(sf::Vector2f{fieldW, 46.f}, sf::Vector2f{fieldX, 536.f}, font);
+    _emailInput = std::make_unique<inputBox>(sf::Vector2f{fieldW, 46.f}, sf::Vector2f{fieldX + fieldW + 24.f, 536.f}, font);
+    _phoneInput->setPlaceholder("+375291234567");
+    _emailInput->setPlaceholder("name@example.com");
 
-    _preferencesCard.setPosition({80.f, 190.f});
-    _accountCard.setPosition({80.f, 680.f});
-
-    _preferencesHeading.setPosition({112.f, 216.f});
-
-    _languageLabel.setPosition({112.f, 282.f});
-    _languageDescription.setPosition({112.f, 321.f});
-    _languageControl.setPosition({550.f, 290.f});
-    _languageControl.setOutlineThickness(1.5f);
-    _languageValue.setFillColor(sf::Color::White);
-
-    _dividerOne.setPosition({110.f, 370.f});
-
-    _notificationsLabel.setPosition({112.f, 400.f});
-    _notificationsDescription.setPosition({112.f, 439.f});
-    _notificationsTrack.setPosition({618.f, 410.f});
-    _notificationsKnob.setOrigin({15.f, 15.f});
-
-    _dividerTwo.setPosition({110.f, 500.f});
-
-    _themeLabel.setPosition({112.f, 530.f});
-    _themeDescription.setPosition({112.f, 569.f});
-    _themeTrack.setPosition({618.f, 540.f});
-    _themeKnob.setOrigin({15.f, 15.f});
-
-    _accountHeading.setPosition({112.f, 695.f});
-    _accountInfo.setPosition({112.f, 733.f});
-    _phoneLabel.setPosition({112.f, 780.f});
-    _emailLabel.setPosition({112.f, 842.f});
-
-    _phoneInput = std::make_unique<inputBox>(sf::Vector2f{330.f, 48.f}, sf::Vector2f{380.f, 755.f}, font);
-    _emailInput = std::make_unique<inputBox>(sf::Vector2f{440.f, 48.f}, sf::Vector2f{270.f, 825.f}, font);
-
-    addButton(font, "Save contact details", 18, {465.f, 890.f}, {220.f, 50.f}, STATEWIN::SETTINGS);
-    addButton(font, "Back to profile", 22, {80.f, 990.f}, {640.f, 60.f}, STATEWIN::PROFILE);
-
-    applyLanguage();
-    refreshFromUser();
-}
-
-void settings::applyLanguage()
-{
-    const std::string &language = _referenceSwitch.language();
-    _title.setString(localizedString(language, "Settings"));
-    _subtitle.setString(localizedString(language, "Manage your preferences"));
-    _preferencesHeading.setString(localizedString(language, "Preferences"));
-    _languageLabel.setString(localizedString(language, "Language"));
-    _languageDescription.setString(localizedString(language, "Choose your preferred language"));
-    _notificationsLabel.setString(localizedString(language, "Notifications"));
-    _notificationsDescription.setString(localizedString(language, "Allow application notifications"));
-    _themeLabel.setString(localizedString(language, "Dark theme"));
-    _themeDescription.setString(localizedString(language, "Use a darker application appearance"));
-    _accountHeading.setString(localizedString(language, "Account"));
-    _phoneLabel.setString(localizedString(language, "Phone"));
-    _emailLabel.setString(localizedString(language, "Email address"));
+    addButton(font, "Save contacts", 15, {fieldX, 610.f}, {220.f, 44.f}, STATEWIN::SETTINGS, ButtonStyle::Primary);
 }
 
 void settings::refreshFromUser()
 {
     const User *user = _referenceSwitch.currentUser();
-    const std::string &language = _referenceSwitch.language();
+    const std::string &lang = _referenceSwitch.language();
+    _settingsLanguage = lang;
+
     if (!user)
     {
-        _languageValue.setString("RU");
-        _accountInfo.setString(localizedString(language, "No authenticated user"));
-        _notificationsTrack.setFillColor({148, 163, 184});
-        _themeTrack.setFillColor({148, 163, 184});
-        _notificationsKnob.setPosition({649.f, 431.f});
-        _themeKnob.setPosition({649.f, 561.f});
+        _notificationsOn = true;
+        _darkThemeOn = false;
+        _accountLogin.clear();
+        _accountId = 0;
         return;
     }
 
-    const UserSettings &userSettings = user->settings();
-    _languageValue.setString(userSettings.language == "ru" ? "RU" : "EN");
-
-    _notificationsTrack.setFillColor(
-        userSettings.notifications ? sf::Color{37, 147, 105} : sf::Color{148, 163, 184});
-    _notificationsKnob.setPosition({userSettings.notifications ? 692.f : 649.f, 431.f});
-
-    _themeTrack.setFillColor(
-        userSettings.darkTheme ? sf::Color{37, 110, 190} : sf::Color{148, 163, 184});
-    _themeKnob.setPosition({userSettings.darkTheme ? 692.f : 649.f, 561.f});
-
-    const std::string accountLine = localizedText(language, "Login: ") + user->getLogin() +
-                                    "    |    " + localizedText(language, "Account ID: ") + std::to_string(user->getId());
-    _accountInfo.setString(sf::String::fromUtf8(accountLine.begin(), accountLine.end()));
+    _notificationsOn = user->settings().notifications;
+    _darkThemeOn = user->settings().darkTheme;
+    _accountLogin = user->getLogin();
+    _accountId = user->getId();
 }
 
 void settings::loadContactFields()
@@ -155,7 +84,6 @@ bool settings::persistSettings()
         return true;
 
     _referenceSwitch.notify("Could not save settings. Please try again.", NotifyType::Error);
-    refreshFromUser();
     return false;
 }
 
@@ -164,7 +92,7 @@ void settings::saveContactDetails()
     User *user = _referenceSwitch.currentUser();
     if (!user)
     {
-        _referenceSwitch.setStateWin(STATEWIN::SIGNIN);
+        _referenceSwitch.notify("No authenticated user", NotifyType::Error);
         return;
     }
 
@@ -189,7 +117,7 @@ void settings::saveContactDetails()
     {
         user->profile().setPhone(oldPhone);
         user->profile().setEmail(oldEmail);
-        _referenceSwitch.notify("Invalid email address.", NotifyType::Error);
+        _referenceSwitch.notify("Could not update contact details.", NotifyType::Error);
         return;
     }
 
@@ -197,113 +125,11 @@ void settings::saveContactDetails()
     {
         user->profile().setPhone(oldPhone);
         user->profile().setEmail(oldEmail);
-        _phoneInput->setText(oldPhone);
-        _emailInput->setText(oldEmail);
         _referenceSwitch.notify("Could not save settings. Please try again.", NotifyType::Error);
         return;
     }
 
-    _phoneInput->setFocus(false);
-    _emailInput->setFocus(false);
-    _referenceSwitch.notify("Contacts saved.", NotifyType::Success, 2.5f);
-}
-
-void settings::draw(sf::RenderWindow &window) const
-{
-    const bool dark = _referenceSwitch.isDarkTheme();
-    const sf::Color cardColor = uiTheme::palette(dark).card;
-    const sf::Color outlineColor = uiTheme::palette(dark).border;
-    const sf::Color primaryText = primaryTextColor(dark);
-    const sf::Color secondaryText = secondaryTextColor(dark);
-
-    auto preferencesCard = _preferencesCard;
-    preferencesCard.setFillColor(cardColor);
-    preferencesCard.setOutlineThickness(1.5f);
-    preferencesCard.setOutlineColor(outlineColor);
-    window.draw(preferencesCard);
-
-    auto accountCard = _accountCard;
-    accountCard.setFillColor(cardColor);
-    accountCard.setOutlineThickness(1.5f);
-    accountCard.setOutlineColor(outlineColor);
-    window.draw(accountCard);
-
-    auto drawPrimary = [&](const sf::Text &source)
-    {
-        auto text = source;
-        text.setFillColor(primaryText);
-        window.draw(text);
-    };
-    auto drawSecondary = [&](const sf::Text &source)
-    {
-        auto text = source;
-        text.setFillColor(secondaryText);
-        window.draw(text);
-    };
-
-    drawPrimary(_title);
-    drawSecondary(_subtitle);
-    drawPrimary(_preferencesHeading);
-    drawPrimary(_languageLabel);
-    drawSecondary(_languageDescription);
-
-    auto languageControl = _languageControl;
-    languageControl.setFillColor({37, 110, 190});
-    languageControl.setOutlineColor({37, 110, 190});
-    window.draw(languageControl);
-    auto languageValue = _languageValue;
-    languageValue.setFillColor(sf::Color::White);
-    const auto languageBounds = languageValue.getLocalBounds();
-    languageValue.setPosition({550.f + (140.f - languageBounds.size.x) / 2.f - languageBounds.position.x,
-                               290.f + (52.f - languageBounds.size.y) / 2.f - languageBounds.position.y});
-    window.draw(languageValue);
-
-    auto dividerOne = _dividerOne;
-    dividerOne.setFillColor(outlineColor);
-    window.draw(dividerOne);
-
-    drawPrimary(_notificationsLabel);
-    drawSecondary(_notificationsDescription);
-    window.draw(_notificationsTrack);
-    window.draw(_notificationsKnob);
-
-    auto dividerTwo = _dividerTwo;
-    dividerTwo.setFillColor(outlineColor);
-    window.draw(dividerTwo);
-
-    drawPrimary(_themeLabel);
-    drawSecondary(_themeDescription);
-    window.draw(_themeTrack);
-    window.draw(_themeKnob);
-
-    drawPrimary(_accountHeading);
-    drawSecondary(_accountInfo);
-    drawPrimary(_phoneLabel);
-    drawPrimary(_emailLabel);
-    _phoneInput->draw(window);
-    _emailInput->draw(window);
-
-    drawButtons(window);
-}
-
-void settings::update()
-{
-    syncLanguage();
-    const std::string language = _referenceSwitch.language();
-    if (_settingsLanguage != language)
-    {
-        _settingsLanguage = language;
-        applyLanguage();
-    }
-
-    refreshFromUser();
-    loadContactFields();
-
-    const bool dark = _referenceSwitch.isDarkTheme();
-    _phoneInput->setTheme(dark);
-    _emailInput->setTheme(dark);
-    _phoneInput->setColor();
-    _emailInput->setColor();
+    _referenceSwitch.notify("Contact details saved.", NotifyType::Success, 2.5f);
 }
 
 void settings::handleButtonAction(STATEWIN target)
@@ -313,84 +139,217 @@ void settings::handleButtonAction(STATEWIN target)
         saveContactDetails();
         return;
     }
-    if (target == STATEWIN::PROFILE)
-    {
-        _loadedUserId = -1;
-        loadContactFields();
-    }
     display::handleButtonAction(target);
+}
+
+void settings::update()
+{
+    syncLanguage();
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const std::string &lang = _referenceSwitch.language();
+    _phoneInput->setTheme(dark);
+    _emailInput->setTheme(dark);
+    _phoneInput->setLanguage(lang);
+    _emailInput->setLanguage(lang);
+    loadContactFields();
+    refreshFromUser();
 }
 
 void settings::handleEvent(const sf::Event &event, const sf::RenderWindow &window)
 {
-    if (handleButtonsEvent(event, window))
+    if (handleSidebarEvent(event, window))
         return;
+
+    if (const auto *key = event.getIf<sf::Event::KeyPressed>())
+    {
+        if (key->code == sf::Keyboard::Key::Enter &&
+            (_phoneInput->isFocused() || _emailInput->isFocused()))
+        {
+            saveContactDetails();
+            return;
+        }
+        if (key->code == sf::Keyboard::Key::Tab)
+        {
+            if (_phoneInput->isFocused())
+            {
+                _phoneInput->setFocus(false);
+                _emailInput->setFocus(true);
+                return;
+            }
+            if (_emailInput->isFocused())
+            {
+                _emailInput->setFocus(false);
+                _phoneInput->setFocus(true);
+                return;
+            }
+        }
+    }
+
+    _phoneInput->handleEvent(event, window);
+    _emailInput->handleEvent(event, window);
 
     if (const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>())
     {
         if (mouse->button == sf::Mouse::Button::Left)
         {
-            const sf::Vector2f mousePosition = window.mapPixelToCoords(mouse->position);
-            _phoneInput->setFocus(_phoneInput->getBoxBorder().contains(mousePosition));
-            _emailInput->setFocus(_emailInput->getBoxBorder().contains(mousePosition));
+            const sf::Vector2f pos = window.mapPixelToCoords(mouse->position);
+            User *user = _referenceSwitch.currentUser();
+
+            if (languageRuRect().contains(pos) && user && user->settings().language != "ru")
+            {
+                const std::string prev = user->settings().language;
+                user->settings().language = "ru";
+                if (!persistSettings())
+                    user->settings().language = prev;
+                return;
+            }
+
+            if (languageEnRect().contains(pos) && user && user->settings().language != "en")
+            {
+                const std::string prev = user->settings().language;
+                user->settings().language = "en";
+                if (!persistSettings())
+                    user->settings().language = prev;
+                return;
+            }
+
+            if (notificationsTrackRect().contains(pos) && user)
+            {
+                const bool prev = user->settings().notifications;
+                user->settings().notifications = !prev;
+                if (!persistSettings())
+                    user->settings().notifications = prev;
+                return;
+            }
+
+            if (themeTrackRect().contains(pos) && user)
+            {
+                const bool prev = user->settings().darkTheme;
+                user->settings().darkTheme = !prev;
+                if (!persistSettings())
+                    user->settings().darkTheme = prev;
+                return;
+            }
         }
     }
 
-    _phoneInput->handleEvent(event);
-    _emailInput->handleEvent(event);
+    handleButtonsEvent(event, window);
+}
 
-    const auto *mouse = event.getIf<sf::Event::MouseButtonPressed>();
-    if (!mouse || mouse->button != sf::Mouse::Button::Left)
-        return;
+void settings::draw(sf::RenderWindow &window) const
+{
+    const bool dark = _referenceSwitch.isDarkTheme();
+    const auto colors = uiTheme::palette(dark);
+    const std::string &lang = _referenceSwitch.language();
 
-    const sf::Vector2f mousePosition = window.mapPixelToCoords(mouse->position);
-    User *user = _referenceSwitch.currentUser();
-    if (!user)
+    drawSidebar(window, _font, STATEWIN::SETTINGS);
+    drawHeader(window, _font, "Settings", "Customize your app experience");
+
+    // 1. Preferences Card
+    const sf::Vector2f prefPos{uiTheme::ContentLeft, 108.f};
+    const sf::Vector2f prefSize{uiTheme::ContentWidth, 260.f};
+    uiTheme::drawShadowedCard(window, prefPos, prefSize, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+
+    sf::Text prefHeading(_font, localizedString(lang, "Preferences"), 17);
+    prefHeading.setStyle(sf::Text::Bold);
+    prefHeading.setFillColor(colors.text);
+    prefHeading.setPosition({prefPos.x + 24.f, prefPos.y + 20.f});
+    window.draw(prefHeading);
+
+    auto drawRow = [&](float y, const std::string &titleKey, const std::string &descKey, bool withDivider)
     {
-        _referenceSwitch.setStateWin(STATEWIN::SIGNIN);
-        return;
-    }
+        sf::Text t(_font, localizedString(lang, titleKey), 15);
+        t.setStyle(sf::Text::Bold);
+        t.setFillColor(colors.text);
+        t.setPosition({prefPos.x + 24.f, y});
+        window.draw(t);
 
-    UserSettings &userSettings = user->settings();
-    if (_languageControl.getGlobalBounds().contains(mousePosition))
-    {
-        const std::string previous = userSettings.language;
-        userSettings.language = previous == "ru" ? "en" : "ru";
-        if (persistSettings())
-        {
-            _referenceSwitch.notify("Language preference saved.", NotifyType::Success, 2.0f);
-        }
-        else
-        {
-            userSettings.language = previous;
-        }
-        return;
-    }
+        sf::Text d(_font, localizedString(lang, descKey), 13);
+        d.setFillColor(colors.muted);
+        d.setPosition({prefPos.x + 24.f, y + 22.f});
+        window.draw(d);
 
-    if (_notificationsTrack.getGlobalBounds().contains(mousePosition))
-    {
-        const bool previous = userSettings.notifications;
-        userSettings.notifications = !previous;
-        if (!persistSettings())
+        if (withDivider)
         {
-            userSettings.notifications = previous;
-            return;
+            sf::RectangleShape div({prefSize.x - 48.f, 1.f});
+            div.setPosition({prefPos.x + 24.f, y + 52.f});
+            div.setFillColor(colors.border);
+            window.draw(div);
         }
-        if (userSettings.notifications)
-            _referenceSwitch.notify("Notifications enabled.", NotifyType::Success, 2.0f);
-        return;
-    }
+    };
 
-    if (_themeTrack.getGlobalBounds().contains(mousePosition))
+    drawRow(166.f, "Language", "Choose interface language", true);
+    drawRow(236.f, "Notifications", "Receive rental status updates", true);
+    drawRow(306.f, "Dark theme", "Switch between light and dark appearance", false);
+
+    // Language Segmented Control (RU / EN)
+    auto drawLangBtn = [&](sf::FloatRect rect, const char *label, bool active)
     {
-        const bool previous = userSettings.darkTheme;
-        userSettings.darkTheme = !previous;
-        if (!persistSettings())
-        {
-            userSettings.darkTheme = previous;
-            return;
-        }
-        _referenceSwitch.notify("Theme updated.", NotifyType::Success, 2.0f);
-        return;
-    }
+        roundedRectangle btn(rect.size, 10.f);
+        btn.setPosition(rect.position);
+        btn.setFillColor(active ? colors.accent : colors.cardRaised);
+        btn.setOutlineThickness(1.f);
+        btn.setOutlineColor(active ? colors.accent : colors.border);
+        window.draw(btn);
+
+        sf::Text txt(_font, label, 13);
+        txt.setStyle(sf::Text::Bold);
+        txt.setFillColor(active ? colors.accentText : colors.muted);
+        uiTheme::centerTextInRect(txt, rect);
+        window.draw(txt);
+    };
+    drawLangBtn(languageRuRect(), "RU", lang == "ru");
+    drawLangBtn(languageEnRect(), "EN", lang != "ru");
+
+    // Toggle switches
+    auto drawToggle = [&](sf::FloatRect rect, bool on)
+    {
+        roundedRectangle track(rect.size, rect.size.y * 0.5f);
+        track.setPosition(rect.position);
+        track.setFillColor(on ? colors.accent : colors.border);
+        window.draw(track);
+
+        sf::CircleShape knob(11.f);
+        knob.setPosition({
+            on ? rect.position.x + rect.size.x - 26.f : rect.position.x + 4.f,
+            rect.position.y + 4.f
+        });
+        knob.setFillColor(colors.accentText);
+        window.draw(knob);
+    };
+    drawToggle(notificationsTrackRect(), _notificationsOn);
+    drawToggle(themeTrackRect(), _darkThemeOn);
+
+    // 2. Account & Contacts Card
+    const sf::Vector2f accPos{uiTheme::ContentLeft, 388.f};
+    const sf::Vector2f accSize{uiTheme::ContentWidth, 292.f};
+    uiTheme::drawShadowedCard(window, accPos, accSize, 18.f, colors.card, colors.border, 1.f, colors.shadow);
+
+    sf::Text accHeading(_font, localizedString(lang, "Account"), 17);
+    accHeading.setStyle(sf::Text::Bold);
+    accHeading.setFillColor(colors.text);
+    accHeading.setPosition({accPos.x + 24.f, accPos.y + 20.f});
+    window.draw(accHeading);
+
+    const std::string loginStr = localizedText(lang, "Login: ") + (_accountLogin.empty() ? "-" : _accountLogin);
+    const std::string idStr = localizedText(lang, "Account ID: ") + std::to_string(_accountId);
+    const float w1 = uiTheme::drawPill(window, _font, {accPos.x + 24.f, accPos.y + 56.f},
+                                       uiTheme::utf8(loginStr), 13, colors.accentSoft, colors.accent);
+    uiTheme::drawPill(window, _font, {accPos.x + 36.f + w1, accPos.y + 56.f},
+                      uiTheme::utf8(idStr), 13, colors.cardRaised, colors.muted);
+
+    sf::Text phoneLbl(_font, localizedString(lang, "Phone number"), 13);
+    phoneLbl.setFillColor(colors.muted);
+    phoneLbl.setPosition({accPos.x + 24.f, 512.f});
+    window.draw(phoneLbl);
+
+    sf::Text emailLbl(_font, localizedString(lang, "Email"), 13);
+    emailLbl.setFillColor(colors.muted);
+    emailLbl.setPosition({accPos.x + 402.f, 512.f});
+    window.draw(emailLbl);
+
+    _phoneInput->draw(window);
+    _emailInput->draw(window);
+
+    drawButtons(window);
 }
