@@ -235,7 +235,27 @@ inline std::string localizedText(const std::string &language, const std::string 
         Entry{"Available for trips", "Доступно для поездок"},
         Entry{"GoTo Pay", "GoTo Pay"},
         Entry{"min", "мин"},
-
+        Entry("Customize your app experience", "Кастомезируй свое приложение"),
+        Entry("Choose interface language", "Выбери язык приложения"),
+        Entry("Receive rental status updates", "Получай статус аренды"),
+        Entry("Switch between light and dark appearance", "Выбирай между тёмной и светлой темой"),
+        Entry("Choose how you want to find available cars", "Выбери способ поиска доступного транспорта"),
+        Entry("Pan, zoom and click nearby cars directly on the map", "Пины, зум и нажатия по ближайшим машинамм на карте"),
+        Entry("Type a street or landmark to find cars within 200 m", "Поиск в радиусе 200м. относительно введённого адреса"),
+        Entry("Drag to pan, scroll to zoom, click a car to rent", "Наводись на метки, масштабируй, нажимай на машины, чтобы арендовать"),
+        Entry("Manage your GoTo ride balance", "Управляй своим GoTo-балансомы"),
+        Entry("Select a quick amount or enter your own", "Выбери быстрое пополнение или введи своё значение"),
+        Entry("Amount (BYN)", "Пополнение (BYN)"),
+        Entry("Current balance", "Текущий баланс"),
+        Entry("Save", "Сохранить"),
+        Entry("Document details", "Данные документа"),
+        Entry("License number", "Номер удостоверения"),
+        Entry("At least 5 letters or digits", "Не менее 5 букв или цифр"),
+        Entry("For example: B, B1", "Например: B, B1"),
+        Entry("Four-digit year, e.g. 2030", "Четырехзначный год, например, 2030"),
+        Entry("Overview of your trips and charges", "Просмотри свои поездки и траты"),
+        Entry("Total trips", "Всего поездок"),
+        Entry("Total spent", "Всего потрачено"),
     };
 
     if (language == "ru")

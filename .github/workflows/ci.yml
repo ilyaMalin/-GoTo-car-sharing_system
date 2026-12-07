@@ -172,7 +172,8 @@ jobs:
                 -DSFML_BUILD_WINDOW=ON \
                 -DSFML_BUILD_EXAMPLES=OFF \
                 -DSFML_BUILD_TEST_SUITE=OFF \
-                -DSFML_BUILD_DOC=OFF
+                -DSFML_BUILD_DOC=OFF \
+                -DSFML_USE_SYSTEM_DEPS=OFF
 
           cmake --build "$SFML_BUILD" --parallel "$(nproc)"
           cmake --install "$SFML_BUILD"
@@ -254,7 +255,8 @@ jobs:
                 -DSFML_BUILD_WINDOW=ON \
                 -DSFML_BUILD_EXAMPLES=OFF \
                 -DSFML_BUILD_TEST_SUITE=OFF \
-                -DSFML_BUILD_DOC=OFF
+                -DSFML_BUILD_DOC=OFF \
+                -DSFML_USE_SYSTEM_DEPS=OFF
 
           cmake --build "$SFML_BUILD" --parallel "$(sysctl -n hw.ncpu)"
           cmake --install "$SFML_BUILD"
